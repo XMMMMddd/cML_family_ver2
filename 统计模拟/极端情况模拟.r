@@ -3,9 +3,9 @@ test <- triplet_family_simulation_once_robust_new( # ======================= 样
   seed = NULL,
   # ======================= 位点与 γ 抽样设定 ======================
   n_snps = 10L,                       # 三路共用的位点数（每路各 n_snps 个 SNP）
-  gamma_mu_os = 0.15, gamma_sd_os = 0.0001,   # 子代 γ ~ N(mu, sd^2)
-  gamma_mu_fs = 0.1, gamma_sd_fs = 0.0001,   # 父亲 γ
-  gamma_mu_ms = 0.07, gamma_sd_ms = 0.0001,   # 母亲 γ
+  gamma_mu_os = 0.15, gamma_sd_os = 0.01,   # 子代 γ ~ N(mu, sd^2)
+  gamma_mu_fs = 0.1, gamma_sd_fs = 0.01,   # 父亲 γ
+  gamma_mu_ms = 0.07, gamma_sd_ms = 0.01,   # 母亲 γ
   # 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
   maf_min = 0.1, maf_max = 0.5,
   # 两样本 MR：第二套样本是否与第一套共用“真 γ”
@@ -45,9 +45,9 @@ base_params_10 <- list(
   seed = NULL,
   # ======================= 位点与 γ 抽样设定 ======================
   n_snps = 10L,                       # 三路共用的位点数（每路各 n_snps 个 SNP）
-  gamma_mu_os = 0.15, gamma_sd_os = 0.0001,   # 子代 γ ~ N(mu, sd^2)
-  gamma_mu_fs = 0.07, gamma_sd_fs = 0.0001,   # 父亲 γ
-  gamma_mu_ms = 0.1, gamma_sd_ms = 0.0001,   # 母亲 γ
+  gamma_mu_os = 0.15, gamma_sd_os = 0.01,   # 子代 γ ~ N(mu, sd^2)
+  gamma_mu_fs = 0.07, gamma_sd_fs = 0.01,   # 父亲 γ
+  gamma_mu_ms = 0.1, gamma_sd_ms = 0.01,   # 母亲 γ
   # 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
   maf_min = 0.1, maf_max = 0.5,
   # 两样本 MR：第二套样本是否与第一套共用“真 γ”
@@ -98,11 +98,12 @@ varying_params_zero_test <- list(
   beta_exp_to_out = c(-0.2, -0.1, 0, 0.1, 0.2),
   gamma_mu_fs = c(0.1, 0),
   gamma_mu_ms = c(0.07, 0),
-  pi_valid_ms = c(0.5, 0.5, 1, 1),
-  pi_valid_fs = c(0.5, 0.5, 1, 1),
-  pi_valid_os = c(0.5, 1, 0.5, 1),
+  pi_valid_ms = c(0.5, 0.5, 1),
+  pi_valid_fs = c(0.5, 0.5, 1),
+  pi_valid_os = c(0.5, 1, 0.5),
   alpha_fs_mu = c(0),
-  alpha_ms_mu = c(0)
+  alpha_ms_mu = c(0),
+  assortative_mating_strength = c(1 / 2, 1 / 3)
 )
 constraints_valid <- list(
   index_constraints = list(

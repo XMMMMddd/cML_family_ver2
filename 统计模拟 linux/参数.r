@@ -5,9 +5,9 @@ base_params_20 <- list(
   seed = NULL,
   # ======================= 位点与 γ 抽样设定 ======================
   n_snps = 20L,                       # 三路共用的位点数（每路各 n_snps 个 SNP）
-  gamma_mu_os = 0.1, gamma_sd_os = 0.0001,   # 子代 γ ~ N(mu, sd^2)
-  gamma_mu_fs = 0.05, gamma_sd_fs = 0.0001,   # 父亲 γ
-  gamma_mu_ms = 0.07, gamma_sd_ms = 0.0001,   # 母亲 γ
+  gamma_mu_os = 0.1, gamma_sd_os = 0.01,   # 子代 γ ~ N(mu, sd^2)
+  gamma_mu_fs = 0.05, gamma_sd_fs = 0.01,   # 父亲 γ
+  gamma_mu_ms = 0.07, gamma_sd_ms = 0.01,   # 母亲 γ
 
   # 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
   maf_min = 0.1, maf_max = 0.5,
@@ -22,24 +22,24 @@ base_params_20 <- list(
   sigma_lon_sq = 1,
   sigma_psi_sq = 1,
   # ============================ 其它 =============================
-  assortative_mating_strength = 0.001,
+  assortative_mating_strength = 0.0001,
   p = 1, q = 1 / 3,
   # =================== InSIDE 统一控制（相关系数法） ===================
   # 子代 α 与 子代 γ 的相关
   rho_inside_os = 0,
   pi_valid_os = 1,
   alpha_os_mu = 0.2,
-  alpha_os_sd = 0.0001,
+  alpha_os_sd = 0.01,
   # 父 α 与 父 γ 的相关
   rho_inside_fs = 0,
   pi_valid_fs = 1,
   alpha_fs_mu = 0.1,
-  alpha_fs_sd = 0.0001,
+  alpha_fs_sd = 0.01,
   # 母 α 与 母 γ 的相关
   rho_inside_ms = 0,
   pi_valid_ms = 1,
   alpha_ms_mu = 0.1,
-  alpha_ms_sd = 0.0001
+  alpha_ms_sd = 0.01
 )
 
 # 10 个位点 300 代表随机婚配
@@ -49,9 +49,9 @@ base_params_10 <- list(
   seed = NULL,
   # ======================= 位点与 γ 抽样设定 ======================
   n_snps = 10L,                       # 三路共用的位点数（每路各 n_snps 个 SNP）
-  gamma_mu_os = 0.15, gamma_sd_os = 0.0001,   # 子代 γ ~ N(mu, sd^2)
-  gamma_mu_fs = 0.07, gamma_sd_fs = 0.0001,   # 父亲 γ
-  gamma_mu_ms = 0.1, gamma_sd_ms = 0.0001,   # 母亲 γ
+  gamma_mu_os = 0.15, gamma_sd_os = 0.01,   # 子代 γ ~ N(mu, sd^2)
+  gamma_mu_fs = 0.07, gamma_sd_fs = 0.01,   # 父亲 γ
+  gamma_mu_ms = 0.1, gamma_sd_ms = 0.01,   # 母亲 γ
   # 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
   maf_min = 0.1, maf_max = 0.5,
   # 两样本 MR：第二套样本是否与第一套共用“真 γ”
@@ -65,24 +65,24 @@ base_params_10 <- list(
   sigma_lon_sq = 1,
   sigma_psi_sq = 1,
   # ============================ 其它 =============================
-  assortative_mating_strength = 0.001,
+  assortative_mating_strength = 0.0001,
   p = 1, q = 1 / 3,
   # =================== InSIDE 统一控制（相关系数法） ===================
   # 子代 α 与 子代 γ 的相关
   rho_inside_os = 0,
   pi_valid_os = 1,
   alpha_os_mu = 0.2,
-  alpha_os_sd = 0.0001,
+  alpha_os_sd = 0.01,
   # 父 α 与 父 γ 的相关
   rho_inside_fs = 0,
   pi_valid_fs = 1,
   alpha_fs_mu = 0.1,
-  alpha_fs_sd = 0.0001,
+  alpha_fs_sd = 0.01,
   # 母 α 与 母 γ 的相关
   rho_inside_ms = 0,
   pi_valid_ms = 1,
   alpha_ms_mu = 0.1,
-  alpha_ms_sd = 0.0001
+  alpha_ms_sd = 0.01
 )
 varying_params_zero_10 <- list(
   n = c(20000, 30000, 40000),
