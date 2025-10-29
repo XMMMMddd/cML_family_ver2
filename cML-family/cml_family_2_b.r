@@ -46,8 +46,10 @@ run_iterative_mle_b <- function(
         var_beta_o <- sapply(Sigma_beta_list, function(mat) mat[1, 1])
         var_beta_p <- sapply(Sigma_beta_list, function(mat) mat[2, 2])
 
-        t_m <- (beta_hat[1, ] - alpha_current * gamma_current[1, ])^2 / var_beta_o
-        f_m <- (beta_hat[2, ] - alpha_current * gamma_current[2, ])^2 / var_beta_p
+        t_m <- (beta_hat[1, ] - alpha_current *
+            gamma_current[1, ])^2 / var_beta_o
+        f_m <- (beta_hat[2, ] - alpha_current *
+            gamma_current[2, ])^2 / var_beta_p
 
         a <- min(a, num_snps)
         b <- min(b, num_snps)
@@ -76,16 +78,21 @@ run_iterative_mle_b <- function(
                 term1_val <- term1_inv %*% gamma_hat[, m]
                 term2_val <- alpha_current * Sigma_beta_inv_list[[m]] %*%
                     beta_hat[, m]
-                gamma_new[, m] <- solve(combined_inv) %*% (term1_val + term2_val)
+                gamma_new[, m] <- solve(combined_inv) %*%
+                    (term1_val + term2_val)
             }
         }
 
         if (length(A_diff_B) > 0) {
             for (m in A_diff_B) {
-                num_go <- gamma_hat[1, m] * var_beta_o[m] - alpha_current * Sigma_gamma_list[[m]][1, 1] * beta_hat[1, m]
-                den_go <- var_beta_o[m] - alpha_current^2 * Sigma_gamma_list[[m]][1, 1]
+                num_go <- gamma_hat[1, m] * var_beta_o[m] - alpha_current *
+                    Sigma_gamma_list[[m]][1, 1] * beta_hat[1, m]
+                den_go <- var_beta_o[m] - alpha_current^2 *
+                    Sigma_gamma_list[[m]][1, 1]
                 gamma_o_new <- num_go / den_go
-                term_gp <- Sigma_gamma_list[[m]][1, 2] * (-alpha_current / var_beta_o[m]) * (beta_hat[1, m] - alpha_current * gamma_o_new)
+                term_gp <- Sigma_gamma_list[[m]][1, 2] * (-alpha_current /
+                    var_beta_o[m]) *
+                    (beta_hat[1, m] - alpha_current * gamma_o_new)
                 gamma_p_new <- gamma_hat[2, m] + term_gp
                 gamma_new[, m] <- c(gamma_o_new, gamma_p_new)
             }
@@ -105,13 +112,16 @@ run_iterative_mle_b <- function(
 
         if (length(A_intersect_B) > 0) {
             for (m in A_intersect_B) {
-                num_alpha <- num_alpha + t(gamma_current[, m]) %*% Sigma_beta_inv_list[[m]] %*% beta_hat[, m]
-                den_alpha <- den_alpha + t(gamma_current[, m]) %*% Sigma_beta_inv_list[[m]] %*% gamma_current[, m]
+                num_alpha <- num_alpha + t(gamma_current[, m]) %*%
+                    Sigma_beta_inv_list[[m]] %*% beta_hat[, m]
+                den_alpha <- den_alpha + t(gamma_current[, m]) %*%
+                    Sigma_beta_inv_list[[m]] %*% gamma_current[, m]
             }
         }
         if (length(A_diff_B) > 0) {
             for (m in A_diff_B) {
-                num_alpha <- num_alpha + (gamma_current[1, m] * beta_hat[1, m] / var_beta_o[m])
+                num_alpha <- num_alpha + (gamma_current[1, m] *
+                    beta_hat[1, m] / var_beta_o[m])
                 den_alpha <- den_alpha + (gamma_current[1, m]^2 / var_beta_o[m])
             }
         }
@@ -119,7 +129,10 @@ run_iterative_mle_b <- function(
         if (abs(den_alpha) > 1e-9) {
             alpha_current <- as.numeric(num_alpha / den_alpha)
         } else {
-            warning(paste("Iteration", iter, ": Denominator for alpha is near zero. Halting."))
+            warning(paste(
+                "Iteration", iter,
+                ": Denominator for alpha is near zero. Halting."
+            ))
             break
         }
 
@@ -131,24 +144,7 @@ run_iterative_mle_b <- function(
         # ✨ 修改：计算alpha和gamma的变化量
         alpha_change <- abs(alpha_current - alpha_prev)
         gamma_change <- max(abs(gamma_current - gamma_prev)) # 使用最大绝对变化
-        # 也可以使用Frobenius范数：gamma_change <- norm(gamma_current - gamma_prev, "F")
-
-        # if (alpha_change < tol && gamma_change < tol) {
-        #     converged <- TRUE
-        #     final_sets <- list(A = set_A_indices, B = set_B_indices)
-        #     message(paste("✅ Algorithm converged after", iter, "iterations."))
-        #     message(paste("   Final alpha change:", round(alpha_change, 8)))
-        #     message(paste("   Final gamma change:", round(gamma_change, 8)))
-        #     break
-        # }
     }
-
-    # if (!converged) {
-    #     warning(paste("⚠️ Algorithm did not converge after", max_iter, "iterations."))
-    #     warning(paste("   Final alpha change:", round(alpha_change, 8)))
-    #     warning(paste("   Final gamma change:", round(gamma_change, 8)))
-    #     final_sets <- list(A = set_A_indices, B = set_B_indices)
-    # }
 
     # ✨ 新增：清理历史记录，移除未使用的 NA 值
     alpha_history <- alpha_history[!is.na(alpha_history)]
@@ -382,6 +378,10 @@ run_iterative_mle_b_zero <- function(
         )
     ))
 }
+
+
+# %% cML-family核心函数
+
 # 计算方差
 calculate_alpha_variance_b <- function(estimation_result) {
     # --- 1. 从结果对象中优雅地提取所有所需变量 ---
@@ -413,11 +413,10 @@ calculate_alpha_variance_b <- function(estimation_result) {
     for (i in 1:K) {
         m <- all_selected_snps[i]
         row_start <- 2 + 2 * (i - 1)
-        solve(Sigma_beta_list[[m]])
         # H_αα 和 H_γm,α 的计算不变
         if (m %in% intersect(sets$A, sets$B)) {
             H_alpha_alpha_total <- H_alpha_alpha_total +
-                t(gamma[, m]) %*% solve(Sigma_beta_list[[m]]) %*% gamma[, m]
+                t(gamma[, m]) %*% Sigma_beta_inv_list[[m]] %*% gamma[, m]
             H_gmgm <- alpha^2 * Sigma_beta_inv_list[[m]] +
                 Sigma_gamma_inv_list[[m]]
             H_gma <- -Sigma_beta_inv_list[[m]] %*%
@@ -429,8 +428,10 @@ calculate_alpha_variance_b <- function(estimation_result) {
             H_alpha_alpha_total <- H_alpha_alpha_total +
                 gamma[1, m]^2 / var_beta_o_m
             # ✨ 核心修正：根据最终似然函数更新 H_gmgm
-            H_gmgm <- matrix(c(alpha^2 / var_beta_o_m + 1 / var_gamma_o_m, 0, 0, 0), nrow = 2)
-            H_gma <- c((-beta_hat[1, m] + 2 * alpha * gamma[1, m]) / var_beta_o_m, 0)
+            H_gmgm <- matrix(c(alpha^2 / var_beta_o_m +
+                1 / var_gamma_o_m, 0, 0, 0), nrow = 2)
+            H_gma <- c((-beta_hat[1, m] +
+                2 * alpha * gamma[1, m]) / var_beta_o_m, 0)
         }
 
         # 填充矩阵
@@ -444,58 +445,84 @@ calculate_alpha_variance_b <- function(estimation_result) {
 
     H[1, 1] <- H_alpha_alpha_total
     H <- H[rowSums(H != 0) > 0, colSums(H != 0) > 0]
-    # --- 3. 求逆并提取结果（带正则化） ---
-    eigenvals <- eigen(H, only.values = TRUE)$values
-    min_eigenval <- min(eigenvals)
-    regularization_applied <- FALSE
-
-    # 检查特征值并应用正则化
-    if (any(eigenvals <= 1e-8)) { # 使用更严格的阈值
-        warning("Hessian 矩阵非正定或接近奇异。正在应用正则化。")
-
-        # 计算需要添加的正则化项
-        reg_value <- max(1e-6, abs(min_eigenval) + 1e-6)
-
-        # 应用正则化：添加到对角线
-        H_regularized <- H + reg_value * diag(nrow(H))
-
-        # 验证正则化后的矩阵
-        eigenvals_reg <- eigen(H_regularized, only.values = TRUE)$values
-
-        if (any(eigenvals_reg <= 0)) {
-            # 如果还是有问题，使用更强的正则化
-            reg_value <- max(1e-4, abs(min(eigenvals_reg)) + 1e-4)
-            H_regularized <- H + reg_value * diag(nrow(H))
-            warning(paste("应用强正则化，正则化值:", reg_value))
-        }
-
-        H <- H_regularized
-    }
     H_inv <- tryCatch(solve(H), error = function(e) NULL)
 
     if (is.null(H_inv)) {
-        return(list(variance = NA, std_error = NA, hessian_eigenvalues = eigenvals))
+        return(list(variance = NA, std_error = NA))
     }
 
     var_alpha <- H_inv[1, 1]
 
     if (var_alpha < 0) {
         warning("计算出的 Alpha 方差为负数。")
-        return(list(variance = var_alpha, std_error = NA, hessian_eigenvalues = eigenvals))
+        return(list(
+            variance = var_alpha,
+            std_error = NA
+        ))
     }
 
     se_alpha <- sqrt(var_alpha)
     return(list(variance = var_alpha, std_error = se_alpha, hessian = H))
 }
+calculate_alpha_variance_b_asu <- function(estimation_result) {
+    # --- 1. 从结果对象中优雅地提取所有所需变量 ---
+    alpha <- estimation_result$alpha_final
+    gamma <- estimation_result$gamma_final
+    sets <- estimation_result$sets
+
+    # 从嵌套的 data 列表中提取
+    beta_hat <- estimation_result$data$beta_hat_out
+    gamma_hat <- estimation_result$data$beta_hat_exp
+    Sigma_gamma_list <- estimation_result$data$Sigma_gamma_list
+    Sigma_beta_list <- estimation_result$data$Sigma_beta_list
+    Sigma_gamma_inv_list <- estimation_result$data$Sigma_gamma_inv_list
+    Sigma_beta_inv_list <- estimation_result$data$Sigma_beta_inv_list
+
+    all_selected_snps <- sort(sets$A)
+    K <- length(all_selected_snps)
+
+    if (K == 0) {
+        warning("没有被选中的SNPs，无法计算方差。")
+        return(list(variance = NA, std_error = NA, hessian_eigenvalues = NA))
+    }
+
+    s_1 <- 0
+    for (i in 1:K) {
+        m <- all_selected_snps[i]
+        row_start <- 2 + 2 * (i - 1)
+        # H_αα 和 H_γm,α 的计算不变
+        if (m %in% intersect(sets$A, sets$B)) {
+            s_1 <- beta_hat[m, ] %*%
+                (1 / alpha^2 * Sigma_beta_inv_list[[m]] -
+                    Sigma_beta_inv_list[[m]] %*%
+                    solve(alpha^2 * Sigma_beta_inv_list[[m]] +
+                        Sigma_gamma_inv_list[[m]]) %*%
+                    Sigma_beta_inv_list[[m]]) %*%
+                beta_hat[m, ] + s_1
+        } else if (m %in% setdiff(sets$A, sets$B)) {
+            s_1 <- (gamma_hat[m, 1]^2 * Sigma_beta_list[[m]][1, 1] +
+                beta_hat[m, 1]^2 * Sigma_gamma_list[[m]][1, 1]) /
+                (alpha^2 * Sigma_gamma_list[[m]][1, 1] +
+                    Sigma_beta_list[[m]][1, 1])
+            +s_1
+        }
+    }
+
+    se_alpha <- sqrt(1 / s_1)
+    return(list(variance = 1 / s_1, std_error = se_alpha))
+}
+
 
 # 首先编译Rcpp函数
-Rcpp::sourceCpp("cML-family/cml_family_2_b_rcpp.cpp")
+Rcpp::sourceCpp("cml_family_2_b_rcpp.cpp")
+# source("样本生成函数/三联体家庭结构生成函数.R")
+# source("FGWAS 优化版本/FGWAS 函数.R")
 
 # rcpp优化版本
 run_iterative_mle_b_optimized <- function(
-    beta_hat_exp, beta_hat_out, beta_sigma_exp,
-    beta_sigma_out, a, b,
-    max_iter = 100, tol = 1e-6, alpha_init = 0, Sigma_beta_list,
+    beta_hat_exp, beta_hat_out, a, b,
+    max_iter = 100, tol = 1e-6, alpha_init = 0,
+    Sigma_beta_list,
     Sigma_gamma_list,
     Sigma_beta_inv_list,
     Sigma_gamma_inv_list) {
@@ -589,7 +616,10 @@ run_iterative_mle_b_optimized <- function(
         if (abs(alpha_terms$den_alpha) > 1e-9) {
             alpha_current <- alpha_terms$num_alpha / alpha_terms$den_alpha
         } else {
-            warning(paste("Iteration", iter, ": Denominator for alpha is near zero. Halting."))
+            warning(paste(
+                "Iteration",
+                iter, ": Denominator for alpha is near zero. Halting."
+            ))
             break
         }
 
@@ -604,9 +634,6 @@ run_iterative_mle_b_optimized <- function(
         if (alpha_change < tol && gamma_change < tol) {
             converged <- TRUE
             final_sets <- list(A = set_A_indices, B = set_B_indices)
-            message(paste("✅ Algorithm converged after", iter, "iterations."))
-            message(paste("   Final alpha change:", round(alpha_change, 8)))
-            message(paste("   Final gamma change:", round(gamma_change, 8)))
             break
         }
     }
@@ -644,14 +671,17 @@ run_iterative_mle_b_optimized <- function(
     ))
 }
 run_multi_start_mle_b_optimized <- function(
-    beta_hat_exp, beta_hat_out, beta_sigma_exp,
-    beta_sigma_out, a, b, n,
+    beta_hat_exp, beta_hat_out, a, b, n,
     n_starts = 10,
     alpha_range = c(-1, 1),
     max_iter = 100,
     tol = 1e-6,
     seed = NULL,
-    verbose = FALSE) {
+    verbose = FALSE,
+    Sigma_beta_list,
+    Sigma_gamma_list,
+    Sigma_beta_inv_list,
+    Sigma_gamma_inv_list) {
     # 设置随机种子
     if (!is.null(seed)) {
         set.seed(seed)
@@ -672,17 +702,7 @@ run_multi_start_mle_b_optimized <- function(
     gamma_hat <- t(beta_hat_exp)
     beta_hat <- t(beta_hat_out)
 
-    Sigma_gamma_inv_list <- vector("list", num_snps)
-    Sigma_beta_inv_list <- vector("list", num_snps)
-    Sigma_gamma_list <- vector("list", num_snps)
-    Sigma_beta_list <- vector("list", num_snps)
 
-    for (m in 1:num_snps) {
-        Sigma_gamma_inv_list[[m]] <- beta_sigma_exp[(2 * m - 1):(2 * m), ]
-        Sigma_beta_inv_list[[m]] <- beta_sigma_out[(2 * m - 1):(2 * m), ]
-        Sigma_gamma_list[[m]] <- solve(Sigma_gamma_inv_list[[m]])
-        Sigma_beta_list[[m]] <- solve(Sigma_beta_inv_list[[m]])
-    }
 
     # 生成多个初始值
     alpha_inits <- if (n_starts == 1) {
@@ -720,8 +740,6 @@ run_multi_start_mle_b_optimized <- function(
                 result <- run_iterative_mle_b_optimized(
                     beta_hat_exp = beta_hat_exp,
                     beta_hat_out = beta_hat_out,
-                    beta_sigma_exp = beta_sigma_exp,
-                    beta_sigma_out = beta_sigma_out,
                     a = a,
                     b = b,
                     max_iter = max_iter,
@@ -774,7 +792,8 @@ run_multi_start_mle_b_optimized <- function(
     }
 
     # 找到有效结果
-    valid_indices <- which(!is.infinite(all_bic_values) & !sapply(all_results, is.null))
+    valid_indices <- which(!is.infinite(all_bic_values) &
+        !sapply(all_results, is.null))
 
     if (length(valid_indices) == 0) {
         stop("所有起点都失败了，请检查输入数据或调整参数")
@@ -833,9 +852,11 @@ run_multi_start_mle_b_optimized <- function(
     )
     return(enhanced_result)
 }
-calculate_bic_cml_b <- function(input_model, all_snps, n, penalty_factor = 1 / 4) {
+calculate_bic_cml_b <- function(
+    input_model,
+    all_snps, n,
+    penalty_factor = 1 / 4) {
     # 获取 SNP 的总数 m
-    m <- length(all_snps)
     A_hat <- input_model$sets$A
     B_hat <- input_model$sets$B
     alpha <- input_model$alpha_final
@@ -860,6 +881,23 @@ calculate_bic_cml_b <- function(input_model, all_snps, n, penalty_factor = 1 / 4
     term2 <- 0
     term3 <- 0
 
+    # 2.0 计算gamma那一项
+    term1_gamma <- sapply(all_snps, function(i) {
+        # 提取对应 SNP 的数据
+
+        gamma_hat_i <- beta_exp_hat[i, ]
+        gamma_mod_i <- gamma_model[i, ]
+        Sigma_gamma_inv_i <- beta_exp_sigma_inv[[i]]
+
+        # 计算差值向量
+        diff_gamma <- gamma_hat_i - gamma_mod_i
+
+        val_gamma <- t(diff_gamma) %*% Sigma_gamma_inv_i %*%
+            diff_gamma
+
+        return(val_gamma)
+    })
+    term_gamma <- sum(term1_gamma)
 
     # 2. 计算第一项 (m ∈ Â ∩ B̂)
     # -------------------------------------
@@ -874,13 +912,12 @@ calculate_bic_cml_b <- function(input_model, all_snps, n, penalty_factor = 1 / 4
 
             # 计算差值向量
             diff_beta <- beta_hat_i - alpha * gamma_mod_i
-            diff_gamma <- gamma_hat_i - gamma_mod_i
 
             # 计算二次型 (t(x) %*% M %*% x)
-            val_beta <- t(diff_beta) %*% Sigma_beta_inv_i %*% diff_beta
-            val_gamma <- t(diff_gamma) %*% Sigma_gamma_inv_i %*% diff_gamma
+            val_beta <- t(diff_beta) %*% Sigma_beta_inv_i %*%
+                diff_beta
 
-            return(val_beta + val_gamma)
+            return(val_beta)
         })
         term1 <- sum(term1_values)
     }
@@ -899,46 +936,36 @@ calculate_bic_cml_b <- function(input_model, all_snps, n, penalty_factor = 1 / 4
             Sigma_beta_inv_i <- beta_out_sigma_inv[[i]]
             Sigma_gamma_inv_i <- beta_exp_sigma_inv[[i]]
 
-            sigma2_beta_o <- Sigma_beta_inv_i[2, 2] / det(Sigma_beta_inv_i)
-            sigma2_gamma_o <- Sigma_gamma_inv_i[2, 2] / det(Sigma_gamma_inv_i)
+            sigma2_beta_o <- Sigma_beta_inv_i[2, 2] /
+                det(Sigma_beta_inv_i)
+            sigma2_gamma_o <- Sigma_gamma_inv_i[2, 2] /
+                det(Sigma_gamma_inv_i)
 
             # 计算该项的值
-            val_beta <- (beta_o_hat - alpha * gamma_o_mod)^2 / sigma2_beta_o
-            val_gamma <- (gamma_o_hat - gamma_o_mod)^2 / sigma2_gamma_o
+            val_beta <- (beta_o_hat - alpha * gamma_o_mod)^2 /
+                sigma2_beta_o
 
-            return(val_beta + val_gamma)
+
+            return(val_beta)
         })
         term2 <- sum(term2_values)
     }
-    # 5. 计算第三项 (其他 m)
-    # -------------------------------------
-    if (length(idx_other) > 0) {
-        term4_values <- sapply(idx_other, function(i) {
-            gamma_hat_i <- beta_exp_hat[i, ]
-            gamma_mod_i <- gamma_model[i, ]
-            Sigma_gamma_inv_i <- beta_exp_sigma_inv[[i]]
 
-            diff_gamma <- gamma_hat_i - gamma_mod_i
-            val_gamma <- t(diff_gamma) %*% Sigma_gamma_inv_i %*% diff_gamma
-
-            return(val_gamma)
-        })
-        term3 <- sum(term4_values)
-    }
 
     # 6. 计算第四项 (惩罚项)
     # -------------------------------------
-
-    double_penalty <- setdiff(all_snps, intersect(A_hat, B_hat))
-    single_penalty <- setdiff(all_snps, A_hat)
-    single_penalty <- setdiff(single_penalty, double_penalty)
+    # dp应该是更大的
+    cap_set <- setdiff(all_snps, intersect(A_hat, B_hat))
+    double_penalty <- setdiff(cap_set, A_hat)
+    single_penalty <- setdiff(A_hat, intersect(A_hat, B_hat))
     penalty <- penalty_factor * log(n) *
-        (2 * length(double_penalty) + length(single_penalty))
+        (1.3 * length(double_penalty) + length(single_penalty))
 
     # 7. 加总所有项得到最终 BIC 值
     # -------------------------------------
-    bic_total <- term1 + term2 + term3 + penalty
-
+    bic_total <- term1 + term2 + term_gamma + penalty
+    print(term1 + term2 + term_gamma)
+    print(penalty)
     return(bic_total)
 }
 
@@ -977,7 +1004,18 @@ cml_family_ultral_b <- function(
     }
 
     # 存储最后一个成功的结果用于返回
-    last_successful_result <- NULL
+    Sigma_gamma_inv_list <- vector("list", length(all_snps))
+    Sigma_beta_inv_list <- vector("list", length(all_snps))
+    Sigma_gamma_list <- vector("list", length(all_snps))
+    Sigma_beta_list <- vector("list", length(all_snps))
+
+    for (m in all_snps) {
+        Sigma_gamma_list[[m]] <- beta_sigma_exp[(2 * m - 1):(2 * m), ]
+        Sigma_beta_list[[m]] <- beta_sigma_out[(2 * m - 1):(2 * m), ]
+        Sigma_gamma_inv_list[[m]] <- solve(Sigma_gamma_list[[m]])
+        Sigma_beta_inv_list[[m]] <- solve(Sigma_beta_list[[m]])
+    }
+
 
     for (i in 1:nrow(data_table)) {
         a_val <- data_table[i, 1]
@@ -994,8 +1032,6 @@ cml_family_ultral_b <- function(
                 data_any <- run_multi_start_mle_b_optimized(
                     beta_hat_exp = beta_hat_exp,
                     beta_hat_out = beta_hat_out,
-                    beta_sigma_exp = beta_sigma_exp,
-                    beta_sigma_out = beta_sigma_out,
                     a = a_val,
                     b = b_val,
                     n = n,
@@ -1003,7 +1039,11 @@ cml_family_ultral_b <- function(
                     alpha_range = alpha_range,
                     max_iter = max_iter,
                     tol = tol,
-                    verbose = FALSE # 关闭详细输出避免过多信息
+                    verbose = FALSE, # 关闭详细输出避免过多信息
+                    Sigma_beta_list = Sigma_beta_list,
+                    Sigma_gamma_list = Sigma_gamma_list,
+                    Sigma_beta_inv_list = Sigma_beta_inv_list,
+                    Sigma_gamma_inv_list = Sigma_gamma_inv_list
                 )
 
                 # 检查是否有有效的结果
@@ -1029,7 +1069,7 @@ cml_family_ultral_b <- function(
                         if (cov_index == "normal") {
                             alpha_se <- calculate_alpha_variance_b(data_any)
                         } else {
-                            alpha_se <- calculate_alpha_variance_b(data_any)
+                            alpha_se <- calculate_alpha_variance_b_asu(data_any)
                         }
                         data_table$alpha_se[i] <- alpha_se$std_error
                     },
@@ -1247,83 +1287,91 @@ weighted_estimation_robust <- function(data_table) {
 }
 # %% 实验
 if (FALSE) {
-    source("样本生成函数/三联体家庭结构生成函数.R")
-    source("FGWAS 优化版本/FGWAS 函数.R")
-    n_sample <- 2000
     test <- generate_mr_trio_data_matrix_ultra(
-        n = n_sample, n_snps = 10, n_pleiotropic = 0,
-        n_expose_heterogeneity = 0,
-        p_f = 0.3, p_m = 0.3,
-        beta_fs_to_oe_exp = 0.1,
-        beta_ms_to_oe_exp = 0.1,
-        beta_os_to_oe_exp = 0.3,
-        h_beta_fs_to_oe_exp = 0.2,
-        h_beta_ms_to_oe_exp = 0.1,
-        h_beta_os_to_oe_exp = 0.3,
-        mean_beta_fs_to_oe_out = 0.1,
-        sd_beta_fs_to_oe_out = 0.05,
-        mean_beta_ms_to_oe_out = 0.1,
-        sd_beta_ms_to_oe_out = 0.05,
-        mean_beta_os_to_oe_out = 0.1,
-        sd_beta_os_to_oe_out = 0.05,
-        p_neg_pleiotropy = 0.5,
-        assortative_mating_strength = 0,
-        crowd_differences = 0, beta_exp_to_out = 0,
-        confounding_exp = 0, confounding_out = 0,
-        correlation = 0.7, seed = NULL
+        n = 10000, seed = NULL, maf = 0.3,
+        # --- 暴露(Exposure)的效应系数 ---
+        beta_os_to_oe_exp = rep(0.1, 10), # 子女自身SNP
+        beta_fs_to_oe_exp = rep(0, 10), # 父亲SNP (遗传叠加)
+        beta_ms_to_oe_exp = rep(0, 10), # 母亲SNP (遗传叠加)
+        sigma_confounding_exp = 0.1, # 混杂U的方差
+        sigma_correlation_exp = 0.1, # 共享环境C的方差
+        # --- 暴露(Exposure)的效应系数（异质性） ---
+        h_beta_os_to_oe_exp = rep(0.1, 10), # 子女自身SNP
+        h_beta_fs_to_oe_exp = rep(0, 10), # 父亲SNP (遗传叠加)
+        h_beta_ms_to_oe_exp = rep(0, 10), # 母亲SNP (遗传叠加)
+        # --- 结局(Outcome)的效应系数 ---
+        beta_os_to_oe_out = c(rep(0, 3), rep(0, 7)), # 水平多效性
+        beta_fs_to_oe_out = c(rep(0, 3), rep(0, 7)),
+        beta_ms_to_oe_out = c(rep(0, 3), rep(0, 7)),
+        sigma_confounding_out = 0.1, # 混杂U对结局的方差
+        sigma_correlation_out = 0.1, # 共享环境C对结局的方差
+        # --- 直接设定的参数 ---
+        beta_exp_to_out = 0, # 因果效应
+        sigma_lon_sq = 1, # 暴露的独立残差方差 (基准)
+        sigma_psi_sq = 1, # 结局的独立残差方差 (基准)
+        # --- 模拟流程控制参数 ---
+        assortative_mating_strength = 1000
     )
-    data_df_exp <- fgwas_for_data_matrix(test$data_exp,
-        processing_func = FMR_trio_IFGLS,
+    data_df_exp <- fgwas_for_data_matrix(test$data_exp$data,
+        processing_func = FMR_trio_ols,
         predicted_outcome = "expose"
     )
-    data_df_out <- fgwas_for_data_matrix(test$data_out,
-        processing_func = FMR_trio_IFGLS,
+    data_df_out <- fgwas_for_data_matrix(test$data_out$data,
+        processing_func = FMR_trio_ols,
         predicted_outcome = "outcome"
     )
+    beta_sigma_exp <- data_df_exp$Sigma_inv
+    beta_sigma_exp
+    beta_sigma_out <- data_df_out$Sigma_inv
+    beta_hat_exp <- data_df_exp$beta_hat
+    beta_hat_exp
+    beta_hat_out <- data_df_out$beta_hat
 
-    test_3 <- cml_family_ultral_b(
-        beta_hat_exp = data_df_exp$beta_hat, beta_hat_out = data_df_out$beta_hat,
-        beta_sigma_exp = data_df_exp$Sigma_inv,
-        beta_sigma_out = data_df_out$Sigma_inv, n = n_sample, cov_index = "normal"
+
+
+    res_b <- cml_family_ultral_b(
+        beta_hat_exp,
+        beta_hat_out,
+        beta_sigma_exp,
+        beta_sigma_out,
+        n = 10000,
+        cov_index = "normal", penalty_factor = 1
     )
-    head(arrange(test_3[[1]], bic))
+    2 * pnorm(
+        abs(res_b$weighted_result$weighted_alpha / res_b$weighted_result$weighted_se),
+        lower.tail = FALSE
+    )
+
+    arrange(res_b[[1]], bic)
+    all_snps <- 1:10
+    Sigma_gamma_inv_list <- vector("list", length(all_snps))
+    Sigma_beta_inv_list <- vector("list", length(all_snps))
+    Sigma_gamma_list <- vector("list", length(all_snps))
+    Sigma_beta_list <- vector("list", length(all_snps))
 
 
-
-
-    alpha_se_2 <- calculate_alpha_variance_b(test_3)$std_error
-
-    alpha <- test_3$alpha_final
-    alpha_se_1 <- 0
-    for (i in 1:nrow(data_df_exp$beta_hat)) {
-        matrix_index <- (2 * i - 1):(2 * i)
-        current_exp_se <- solve(data_df_exp$Sigma_inv[matrix_index, ])[1, 1]
-        current_out_se <- solve(data_df_out$Sigma_inv[matrix_index, ])[1, 1]
-        current_beta_exp <- data_df_exp$beta_hat[i, 1]
-        current_beta_out <- data_df_out$beta_hat[i, 1]
-        fenzi <- current_beta_exp^2 * current_out_se +
-            current_beta_out^2 * current_exp_se
-        fenmu <- (alpha^2 * current_exp_se + current_out_se)^2
-
-        alpha_se_1 <- fenzi / fenmu + alpha_se_1
-        print(fenzi)
-        print(fenmu)
-        print(alpha_se_1)
+    for (m in all_snps) {
+        Sigma_gamma_list[[m]] <- beta_sigma_exp[(2 * m - 1):(2 * m), ]
+        Sigma_beta_list[[m]] <- beta_sigma_out[(2 * m - 1):(2 * m), ]
+        Sigma_gamma_inv_list[[m]] <- solve(Sigma_gamma_list[[m]])
+        Sigma_beta_inv_list[[m]] <- solve(Sigma_beta_list[[m]])
     }
-    sqrt(1 / alpha_se_1)
-    alpha_se_2$std_error
-    test_4$MA_BIC_se
-    mr_input_obj <- MendelianRandomization::mr_input(
-        bx = as.vector(phase_two_data_analysis_exp$beta_hat[, 1]),
-        bxse = as.vector(phase_two_data_analysis_exp$beta_hat_se),
-        by = as.vector(phase_two_data_analysis_out$beta_hat[, 1]),
-        byse = as.vector(phase_two_data_analysis_out$beta_hat_se)
-    )
-    res_c <- MendelianRandomization::mr_ivw(mr_input_obj)
-    res_c$StdError
 
-    p_value <- 2 * pnorm(abs(test_3$alpha_final / alpha_se$std_error), lower.tail = FALSE)
-    p_value
+
+    a_1 <- run_iterative_mle_b_optimized(beta_hat_exp, beta_hat_out,
+        a = 10, b = 10,
+        max_iter = 100, tol = 1e-06, alpha_init = 0,
+        Sigma_beta_list, Sigma_gamma_list,
+        Sigma_beta_inv_list, Sigma_gamma_inv_list
+    )
+    a_1$alpha_final
+
+
+    bic <- calculate_bic_cml_b(a_1,
+        all_snps = 1:10,
+        n = 1000,
+        penalty_factor = 1
+    )
 }
 
 # %% 分析方差(cML_family_se)

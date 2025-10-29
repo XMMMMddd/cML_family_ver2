@@ -87,7 +87,7 @@ arma::mat update_gamma_diff_cpp(const arma::uvec& A_diff_B,
     
     double term_gp = sigma_gamma(0, 1) * (-alpha_current / var_beta_o(m)) * 
                     (beta_hat(0, m) - alpha_current * gamma_o_new);
-    double gamma_p_new = gamma_hat(1, m) + term_gp;
+    double gamma_p_new = gamma_hat(1, m);
     
     gamma_new(0, m) = gamma_o_new;
     gamma_new(1, m) = gamma_p_new;

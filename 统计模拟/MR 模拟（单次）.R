@@ -3,429 +3,1398 @@ library(dplyr)
 library(MASS)
 library(nlme)
 library(parallel)
-library(pbapply)
+# library(pbapply)
 # install.packages("devtools") # 安装其他代码的包
-# library(devtools)
+library(devtools)
 # devtools::install_github("xue-hr/MRcML")
 library(MRcML) # cML的实现
 # devtools::install_github("rondolab/MR-PRESSO") # MR-PRSSO实现
-library(MRPRESSO) # MR_PRESSO 实现
+# library(MRPRESSO) # MR_PRESSO 实现
 # install.packages("MendelianRandomization")
 library(MendelianRandomization)
 # devtools::install_github("gqi/MRMix")
-library(MRMix)
+# library(MRMix)
 # devtools::install_github("noahlorinczcomi/MRBEE")
-library(MRBEE) # 暂时没用到
+# install.packages("cmlfamily_0.1.0.tar.gz", repos = NULL, type = "source")
+# library(cmlfamily)
 # %% 加载必要的包
-source("三联体数据生成函数/三联体数据生成函数.r") # 加载数据生成函数 library(dplyr) library(MASS) 里面加载了这些包
+source("三联体数据生成函数/三联体数据生成函数.r") #
 source("FGWAS处理函数/FGWAS.r") # 加载 FGWAS 函数1
-# source("cml家庭函数/cml家庭函数二代/cml_family_version2.r")
-source("cML-family/cml_family_2_b.r")
-# %% 辅助函数
+source("cML-family/cML-family-new/cml_family_new.r")
+source("cML-family/MR-family/MR_family.r")
 
-cor2cov_big_matrix <- function(cor_matrix, param_se) {
-
-
-}
-## 计算se和估计值的函数
-calculate_mr_stats <- function(estimate, se) {
-    # 计算 Z 分数
-    z_score <- estimate / se
-    # 计算 P 值 (双侧检验)
-    p_val <- 2 * pnorm(abs(z_score), lower.tail = FALSE)
-    # 返回包含 Z 分数和 P 值的列表
-    return(list(z = z_score, p_value = p_val))
-}
 
 triplet_family_simulation_once_robust <- function(
-    n = 1000, seed = NULL, maf = 0.3,
-    # --- 暴露(Exposure)的效应系数 ---
-    beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-    beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-    beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-    sigma_confounding_exp = 0.1, # 混杂U的方差
-    sigma_correlation_exp = 0.1, # 共享环境C的方差
-    # --- 暴露(Exposure)的效应系数（异质性） ---
-    h_beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-    h_beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-    h_beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-    # --- 结局(Outcome)的效应系数 ---
-    beta_os_to_oe_out = c(0.1, 0.1), # 水平多效性
-    beta_fs_to_oe_out = c(0.02, 0.1),
-    beta_ms_to_oe_out = c(0.02, 0.1),
-    sigma_confounding_out = 0.1, # 混杂U对结局的方差
-    sigma_correlation_out = 0.1, # 共享环境C对结局的方差
-    # --- 直接设定的参数 ---
-    beta_exp_to_out = 0.4, # 因果效应
-    sigma_lon_sq = 1, # 暴露的独立残差方差 (基准)
-    sigma_psi_sq = 1, # 结局的独立残差方差 (基准)
-    # --- 模拟流程控制参数 ---
-    assortative_mating_strength = 1000) {
-    # ======================== 核心修改点：1. 定义辅助函数 ========================
-    # 此函数确保任何赋值给 results 列表的值，如果是 NULL 或长度为0，都会被转换为 NA
-    sanitize_value <- function(val) {
-        if (is.null(val) || length(val) == 0) {
-            return(NA_real_) # 使用 NA_real_ 保证数值类型
-        }
-        return(val)
+# ======================= 样本量 & 随机性 =======================
+n = 1000,
+seed = NULL,
+# ======================= 位点与 γ 抽样设定 ======================
+n_snps = 20L,                       # 三路共用的位点数（每路各 n_snps 个 SNP）
+gamma_mu_os = 0.1, gamma_sd_os = 0.0001,   # 子代 γ ~ N(mu, sd^2)
+gamma_mu_fs = 0.05, gamma_sd_fs = 0.0001,   # 父亲 γ
+gamma_mu_ms = 0.07, gamma_sd_ms = 0.0001,   # 母亲 γ
+# 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
+maf_min = 0.1, maf_max = 0.5,
+# 两样本 MR：第二套样本是否与第一套共用“真 γ”
+use_same_gamma_for_h = TRUE,
+# =================== 混杂/共享环境 & 因果/残差 ==================
+sigma_confounding_exp = 0.1,
+sigma_correlation_exp = 0.1,
+sigma_confounding_out = 0.1,
+sigma_correlation_out = 0.1,
+beta_exp_to_out = 0,
+sigma_lon_sq = 1,
+sigma_psi_sq = 1,
+# ============================ 其它 =============================
+assortative_mating_strength = 0.5,
+p = 1, q = 1,
+# =================== InSIDE 统一控制（相关系数法） ===================
+# 子代 α 与 子代 γ 的相关
+rho_inside_os = 0,
+pi_valid_os = 1,
+alpha_os_mu = 0.0,
+alpha_os_sd = 0.05,
+# 父 α 与 父 γ 的相关
+rho_inside_fs = 0,
+pi_valid_fs = 1,
+alpha_fs_mu = 0.0,
+alpha_fs_sd = 0.05,
+# 母 α 与 母 γ 的相关
+rho_inside_ms = 0,
+pi_valid_ms = 1,
+alpha_ms_mu = 0.0,
+alpha_ms_sd = 0.05, rsq_index = FALSE, ...
+) {
+  if (!is.null(seed)) set.seed(seed)
+
+  # ===================== 结果骨架（含诊断与R²） =====================
+  results <- list(
+    a_theta_point = NA_real_, a_theta_se = NA_real_, a_z = NA_real_,
+    a_p_value = NA_real_, a_duration = NA_real_,
+    b_theta_point = NA_real_, b_theta_se = NA_real_, b_z = NA_real_,
+    b_p_value = NA_real_, b_duration = NA_real_,
+    c_theta_point = NA_real_, c_theta_se = NA_real_, c_z = NA_real_,
+    c_p_value = NA_real_, c_duration = NA_real_,
+    d_theta_point = NA_real_, d_theta_se = NA_real_, d_z = NA_real_,
+    d_p_value = NA_real_, d_duration = NA_real_,
+    e_theta_point = NA_real_, e_theta_se = NA_real_, e_z = NA_real_,
+    e_p_value = NA_real_, e_duration = NA_real_,
+    f_theta_point = NA_real_, f_theta_se = NA_real_, f_z = NA_real_,
+    f_p_value = NA_real_, f_duration = NA_real_,
+    g_theta_point = NA_real_, g_theta_se = NA_real_, g_z = NA_real_,
+    g_p_value = NA_real_, g_duration = NA_real_,
+    h_theta_point = NA_real_, h_theta_se = NA_real_, h_z = NA_real_,
+    h_p_value = NA_real_, h_duration = NA_real_,
+    i_theta_point = NA_real_, i_theta_se = NA_real_, i_z = NA_real_,
+    i_p_value = NA_real_, i_duration = NA_real_,
+    j_theta_point = NA_real_, j_theta_se = NA_real_, j_z = NA_real_,
+    j_p_value = NA_real_, j_duration = NA_real_
+  )
+
+  # ============================ 小工具 =============================
+  sec_diff <- function(t1, t2) as.numeric(difftime(t2, t1, units = "secs"))
+  safe_z <- function(est, se) ifelse(is.finite(se) && se > 0, est / se, NA_real_)
+
+  make_mr_input <- function(bx, bxse, by, byse) {
+    tryCatch(
+      MendelianRandomization::mr_input(
+        bx = as.vector(bx), bxse = as.vector(bxse),
+        by = as.vector(by), byse = as.vector(byse)
+      ),
+      error = function(e) NULL
+    )
+  }
+
+  # E[Var(G)] for G~Binom(2,p), p~Unif[a,b]
+  .EVarG_unif <- function(a, b) {
+    Ep <- (a + b) / 2
+    Ep2 <- (b^3 - a^3) / (3 * (b - a))
+    2 * (Ep - Ep2)
+  }
+
+
+  # 实现 gamma 和 alpha 的计算使用多元正态回归得到
+  gamma_alpha_function <- function(gamma_mu_os, alpha_os_mu, rho_inside_os, gamma_sd_os, alpha_os_sd, n_snps) {
+    mu_os_list <- c(rep(gamma_mu_os, n_snps), rep(alpha_os_mu, n_snps))
+
+    Sigma_os <- diag(x = 1, nrow = 2 * n_snps)
+    for (i in 1:(n_snps)) {
+      j <- i + n_snps
+      Sigma_os[i, j] <- rho_inside_os
+      Sigma_os[j, i] <- rho_inside_os # 协方差矩阵是对称的
     }
-    # =========================================================================
+    std_dev_a <- sqrt(gamma_sd_os)
+    std_dev_b <- sqrt(alpha_os_sd)
+    std_devs <- c(rep(std_dev_a, n_snps), rep(std_dev_b, n_snps))
+    Sigma_os <- diag(std_devs) %*% Sigma_os %*% diag(std_devs)
+    gamma_os <- mvrnorm(1, mu = mu_os_list, Sigma = Sigma_os)
+    return(gamma_os)
+  }
 
-    # 首先声明结果
-    results <- list(
-        a_theta_point = NA, a_theta_se = NA, a_z = NA,
-        a_p_value = NA, a_duration = NA,
-        b_theta_point = NA, b_theta_se = NA, b_z = NA,
-        b_p_value = NA, b_duration = NA,
-        c_theta_point = NA, c_theta_se = NA, c_z = NA,
-        c_p_value = NA, c_duration = NA,
-        d_theta_point = NA, d_theta_se = NA, d_z = NA,
-        d_p_value = NA, d_duration = NA,
-        e_theta_point = NA, e_theta_se = NA, e_z = NA,
-        e_p_value = NA, e_duration = NA,
-        f_theta_point = NA, f_theta_se = NA, f_z = NA,
-        f_p_value = NA, f_duration = NA,
-        g_theta_point = NA, g_theta_se = NA, g_z = NA,
-        g_p_value = NA, g_duration = NA,
-        h_theta_point = NA, h_theta_se = NA, h_z = NA,
-        h_p_value = NA, h_duration = NA,
-        i_theta_point = NA, i_theta_se = NA, i_z = NA,
-        i_p_value = NA, i_duration = NA
-    ) # 初始化结果列表
+  gamma_os <- gamma_alpha_function(gamma_mu_os, alpha_os_mu, rho_inside_os, gamma_sd_os, alpha_os_sd, n_snps)
+  gamma_fs <- gamma_alpha_function(gamma_mu_fs, alpha_fs_mu, rho_inside_fs, gamma_sd_fs, alpha_fs_sd, n_snps)
+  gamma_ms <- gamma_alpha_function(gamma_mu_ms, alpha_ms_mu, rho_inside_ms, gamma_sd_ms, alpha_ms_sd, n_snps)
 
-    # 生成数据 (这部分代码不变)
-    phase_two_data_full <- generate_mr_trio_data_matrix_ultra(
-        n = n, seed = seed, maf = maf,
-        beta_os_to_oe_exp = beta_os_to_oe_exp,
-        beta_fs_to_oe_exp = beta_fs_to_oe_exp,
-        beta_ms_to_oe_exp = beta_ms_to_oe_exp,
-        sigma_confounding_exp = sigma_confounding_exp,
-        sigma_correlation_exp = sigma_correlation_exp,
-        h_beta_os_to_oe_exp = h_beta_os_to_oe_exp,
-        h_beta_fs_to_oe_exp = h_beta_fs_to_oe_exp,
-        h_beta_ms_to_oe_exp = h_beta_ms_to_oe_exp,
-        beta_os_to_oe_out = beta_os_to_oe_out,
-        beta_fs_to_oe_out = beta_fs_to_oe_out,
-        beta_ms_to_oe_out = beta_ms_to_oe_out,
-        sigma_confounding_out = sigma_confounding_out,
-        sigma_correlation_out = sigma_correlation_out,
-        beta_exp_to_out = beta_exp_to_out,
-        sigma_lon_sq = sigma_lon_sq,
-        sigma_psi_sq = sigma_psi_sq,
-        assortative_mating_strength = assortative_mating_strength
+
+  valid_snps <- sample(1:n_snps, n_snps * pi_valid_os)
+  gamma_os[(n_snps + valid_snps)] <- 0
+  valid_snps <- sample(1:n_snps, n_snps * pi_valid_fs)
+  gamma_fs[(n_snps + valid_snps)] <- 0
+  gamma_ms[(n_snps + valid_snps)] <- 0
+
+  # =================== 3) 两样本：第二套 γ 的选择 ===================
+  if (isTRUE(use_same_gamma_for_h)) {
+    h_os <- gamma_os[1:n_snps]
+    h_fs <- gamma_fs[1:n_snps]
+    h_ms <- gamma_ms[1:n_snps]
+  } else {
+    # 重抽并按同一目标 R² 方案缩放（与第一套在分布上匹配）
+    h_os_base <- rnorm(n_snps, mean = gamma_mu_os, sd = gamma_sd_os)
+    h_fs_base <- rnorm(n_snps, mean = gamma_mu_fs, sd = gamma_sd_fs)
+    h_ms_base <- rnorm(n_snps, mean = gamma_mu_ms, sd = gamma_sd_ms)
+    h_os <- h_os_base
+    h_fs <- h_fs_base
+    h_ms <- h_ms_base
+  }
+
+  # =================== 4) 生成数据（送入你的生成器） ===================
+  data <- generate_mr_trio_data_matrix_ultra(
+    n = n, seed = seed,
+    # 暴露侧 γ（已按目标 R² 缩放）
+    beta_os_to_oe_exp = gamma_os[1:n_snps],
+    beta_fs_to_oe_exp = gamma_fs[1:n_snps],
+    beta_ms_to_oe_exp = gamma_ms[1:n_snps],
+    sigma_confounding_exp = sigma_confounding_exp,
+    sigma_correlation_exp = sigma_correlation_exp,
+    # 第二套（独立样本）的暴露效应
+    h_beta_os_to_oe_exp = h_os,
+    h_beta_fs_to_oe_exp = h_fs,
+    h_beta_ms_to_oe_exp = h_ms,
+    # 结局侧多效性 α：完全由 InSIDE 模块生成
+    beta_os_to_oe_out = gamma_os[(n_snps + 1):(2 * n_snps)],
+    beta_fs_to_oe_out = gamma_fs[(n_snps + 1):(2 * n_snps)],
+    beta_ms_to_oe_out = gamma_ms[(n_snps + 1):(2 * n_snps)],
+    sigma_confounding_out = sigma_confounding_out,
+    sigma_correlation_out = sigma_correlation_out,
+    beta_exp_to_out = beta_exp_to_out,
+    sigma_lon_sq = sigma_lon_sq,
+    sigma_psi_sq = sigma_psi_sq,
+    assortative_mating_strength = assortative_mating_strength
+  )
+  # =================== 5) FGWAS 汇总与随机成员回归 ===================
+  data_exp <- fgwas_for_trio_data(data$data_exp$data, predicted_outcome = "expose")
+  data_out <- fgwas_for_trio_data(data$data_out$data, predicted_outcome = "outcome")
+
+
+  beta_hat_exp <- data_exp$beta_hat
+  beta_hat_out <- data_out$beta_hat
+  beta_sigma_exp <- data_exp$beta_sigma
+  beta_sigma_out <- data_out$beta_sigma
+
+  sigma_vector_exp <- sapply(beta_sigma_exp, function(mat) sqrt(mat[1, 1]))
+  sigma_vector_out <- sapply(beta_sigma_out, function(mat) sqrt(mat[1, 1]))
+
+  data_exp_lm <- fgwas_random_member_regression(data$data_exp$data, predicted_outcome = "expose")
+  data_out_lm <- fgwas_random_member_regression(data$data_out$data, predicted_outcome = "outcome")
+
+  beta_hat_exp_lm <- data_exp_lm$beta_hat
+  beta_hat_out_lm <- data_out_lm$beta_hat
+  sigma_vector_exp_lm <- sapply(data_exp_lm$beta_sigma, function(mat) sqrt(mat[1, 1]))
+  sigma_vector_out_lm <- sapply(data_out_lm$beta_sigma, function(mat) sqrt(mat[1, 1]))
+
+  # =================== 6) 方法评估（新顺序） ===================
+  # a) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_a <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = q
     )
-    data_exp <- phase_two_data_full$data_exp
-    data_out <- phase_two_data_full$data_out
-    phase_two_data_analysis_exp <- fgwas_for_data_matrix(data_exp$data, processing_func = FMR_trio_IFGLS, predicted_outcome = "expose")
-    phase_two_data_analysis_out <- fgwas_for_data_matrix(data_out$data, processing_func = FMR_trio_IFGLS, predicted_outcome = "outcome")
-    phase_two_data_analysis_exp_gls <- fgwas_for_data_matrix_single(data_exp$data, predicted_outcome = "expose")
-    phase_two_data_analysis_out_gls <- fgwas_for_data_matrix_single(data_out$data, predicted_outcome = "outcome")
+    t2 <- Sys.time()
+    results$a_theta_point <- res_a$alpha_bma
+    results$a_theta_se <- res_a$se_bma
+    results$a_z <- safe_z(res_a$alpha_bma, res_a$se_bma)
+    results$a_p_value <- 2 * pnorm(abs(results$a_z), lower.tail = FALSE)
+    results$a_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
 
-    # -------- FGWAS为基础 --------
-
-    # ===================== 核心修改点：2. 包裹每一个赋值操作 =====================
-
-    # a: cml_overlap
-    tryCatch(
-        {
-            res_a_time_1 <- Sys.time()
-            res_a <- mr_cML_Overlap(phase_two_data_analysis_exp$beta_hat[, 1], phase_two_data_analysis_out$beta_hat[, 1], phase_two_data_analysis_exp$beta_hat_se, phase_two_data_analysis_out$beta_hat_se, n = n, rho = 0)
-            res_a_time_2 <- Sys.time()
-            res_a_estimtor <- calculate_mr_stats(res_a$MA_BIC_theta, res_a$MA_BIC_se)
-            results$a_theta_point <- sanitize_value(res_a$MA_BIC_theta)
-            results$a_theta_se <- sanitize_value(res_a$MA_BIC_se)
-            results$a_z <- sanitize_value(res_a_estimtor$z)
-            results$a_p_value <- sanitize_value(res_a$MA_BIC_p)
-            results$a_duration <- sanitize_value(as.numeric(res_a_time_2 - res_a_time_1))
-        },
-        error = function(e) {
-            results$a_duration <<- NA
-        }
+  # b) MR-family (FGWAS)   [原 j)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_b <- mr_family(
+      beta_hat_exp = beta_hat_exp,
+      beta_hat_out = beta_hat_out,
+      beta_sigma_exp = beta_sigma_exp,
+      beta_sigma_out = beta_sigma_out,
+      alpha_init = 0.0, max_iter = 100, tol = 1e-6
     )
+    t2 <- Sys.time()
+    results$b_theta_point <- res_b$alpha_point
+    results$b_theta_se <- res_b$alpha_se
+    results$b_z <- safe_z(res_b$alpha_point, res_b$alpha_se)
+    results$b_p_value <- res_b$p_value
+    results$b_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$b_duration <<- NA_real_ })
 
-    # b: cml_family_ver2 方法
-    tryCatch(
-        {
-            res_b_time_1 <- Sys.time()
-            res_b <- cml_family_ultral_b(beta_hat_exp = phase_two_data_analysis_exp$beta_hat, beta_hat_out = phase_two_data_analysis_out$beta_hat, beta_sigma_exp = phase_two_data_analysis_exp$Sigma_inv, beta_sigma_out = phase_two_data_analysis_out$Sigma_inv, n = n, cov_index = "normal", alpha_range = c(-0.000001, 0.000001))
-            res_b_time_2 <- Sys.time()
-            res_b_estimtor <- calculate_mr_stats(res_b[[2]]$weighted_alpha, res_b[[2]]$weighted_se)
-            results$b_theta_point <- sanitize_value(res_b[[2]]$weighted_alpha)
-            results$b_theta_se <- sanitize_value(res_b[[2]]$weighted_se)
-            results$b_z <- sanitize_value(res_b_estimtor$z)
-            results$b_p_value <- sanitize_value(res_b_estimtor$p_value)
-            results$b_duration <- sanitize_value(as.numeric(res_b_time_2 - res_b_time_1))
-        },
-        error = function(e) {
-            results$b_duration <<- NA
-        }
+  # c) cML_Overlap (FGWAS) [原 a)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_c <- mr_cML_Overlap(
+      beta_hat_exp[, 1], beta_hat_out[, 1],
+      sigma_vector_exp, sigma_vector_out,
+      n = n, rho = 0
     )
+    t2 <- Sys.time()
+    results$c_theta_point <- res_c$MA_BIC_theta
+    results$c_theta_se <- res_c$MA_BIC_se
+    results$c_z <- safe_z(res_c$MA_BIC_theta, res_c$MA_BIC_se)
+    results$c_p_value <- res_c$MA_BIC_p
+    results$c_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$c_duration <<- NA_real_ })
 
-    # c: IVW
-    tryCatch(
-        {
-            mr_input_obj <- MendelianRandomization::mr_input(bx = as.vector(phase_two_data_analysis_exp$beta_hat[, 1]), bxse = as.vector(phase_two_data_analysis_exp$beta_hat_se), by = as.vector(phase_two_data_analysis_out$beta_hat[, 1]), byse = as.vector(phase_two_data_analysis_out$beta_hat_se))
-            res_c_time_1 <- Sys.time()
-            res_c <- MendelianRandomization::mr_ivw(mr_input_obj)
-            res_c_time_2 <- Sys.time()
-            res_c_estimtor <- calculate_mr_stats(res_c$Estimate, res_c$StdError)
-            results$c_theta_point <- sanitize_value(res_c$Estimate)
-            results$c_theta_se <- sanitize_value(res_c$StdError)
-            results$c_z <- sanitize_value(res_c_estimtor$z)
-            results$c_p_value <- sanitize_value(res_c$Pvalue)
-            results$c_duration <- sanitize_value(as.numeric(res_c_time_2 - res_c_time_1))
-        },
-        error = function(e) {
-            results$c_duration <<- NA
-        }
+  # d) IVW (FGWAS)         [原 c)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp[, 1], bxse = sigma_vector_exp,
+      by = beta_hat_out[, 1], byse = sigma_vector_out
+    ); if (is.null(inp)) stop("mr_input failed for IVW (FGWAS)")
+    t1 <- Sys.time(); res_d <- MendelianRandomization::mr_ivw(inp); t2 <- Sys.time()
+    results$d_theta_point <- res_d$Estimate
+    results$d_theta_se <- res_d$StdError
+    results$d_z <- safe_z(res_d$Estimate, res_d$StdError)
+    results$d_p_value <- res_d$Pvalue
+    results$d_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$d_duration <<- NA_real_ })
+
+  # e) MR-Egger (FGWAS)    [原 d)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp[, 1], bxse = sigma_vector_exp,
+      by = beta_hat_out[, 1], byse = sigma_vector_out
+    ); if (is.null(inp)) stop("mr_input failed for Egger (FGWAS)")
+    t1 <- Sys.time(); res_e <- MendelianRandomization::mr_egger(inp); t2 <- Sys.time()
+    results$e_theta_point <- res_e$Estimate
+    results$e_theta_se <- res_e$StdError.Est
+    results$e_z <- safe_z(res_e$Estimate, res_e$StdError.Est)
+    results$e_p_value <- res_e$Causal.pval
+    results$e_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$e_duration <<- NA_real_ })
+
+  # f) MR-Lasso (FGWAS)    [原 e)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp[, 1], bxse = sigma_vector_exp,
+      by = beta_hat_out[, 1], byse = sigma_vector_out
+    ); if (is.null(inp)) stop("mr_input failed for Lasso (FGWAS)")
+    t1 <- Sys.time(); res_f <- MendelianRandomization::mr_lasso(inp); t2 <- Sys.time()
+    results$f_theta_point <- res_f$Estimate
+    results$f_theta_se <- res_f$StdError
+    results$f_z <- safe_z(res_f$Estimate, res_f$StdError)
+    results$f_p_value <- res_f$Pvalue
+    results$f_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$f_duration <<- NA_real_ })
+
+  # g) cML_Overlap (LM)    [原 f)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_g <- mr_cML_Overlap(
+      beta_hat_exp_lm, beta_hat_out_lm,
+      sigma_vector_exp_lm, sigma_vector_out_lm,
+      n = n, rho = 0
     )
+    t2 <- Sys.time()
+    results$g_theta_point <- res_g$MA_BIC_theta
+    results$g_theta_se <- res_g$MA_BIC_se
+    results$g_z <- safe_z(res_g$MA_BIC_theta, res_g$MA_BIC_se)
+    results$g_p_value <- res_g$MA_BIC_p
+    results$g_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$g_duration <<- NA_real_ })
 
-    # d: MR-Egger
-    tryCatch(
-        {
-            res_d_time_1 <- Sys.time()
-            res_d <- MendelianRandomization::mr_egger(mr_input_obj)
-            res_d_time_2 <- Sys.time()
-            res_d_estimtor <- calculate_mr_stats(res_d$Estimate, res_d$StdError.Est)
-            results$d_theta_point <- sanitize_value(res_d$Estimate)
-            results$d_theta_se <- sanitize_value(res_d$StdError.Est)
-            results$d_z <- sanitize_value(res_d_estimtor$z)
-            results$d_p_value <- sanitize_value(res_d$Causal.pval)
-            results$d_duration <- sanitize_value(as.numeric(res_d_time_2 - res_d_time_1))
-        },
-        error = function(e) {
-            results$d_duration <<- NA
-        }
-    )
+  # h) IVW (LM)            [原 g)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp_lm, bxse = sigma_vector_exp_lm,
+      by = beta_hat_out_lm, byse = sigma_vector_out_lm
+    ); if (is.null(inp)) stop("mr_input failed for IVW (LM)")
+    t1 <- Sys.time(); res_h <- MendelianRandomization::mr_ivw(inp); t2 <- Sys.time()
+    results$h_theta_point <- res_h$Estimate
+    results$h_theta_se <- res_h$StdError
+    results$h_z <- safe_z(res_h$Estimate, res_h$StdError)
+    results$h_p_value <- res_h$Pvalue
+    results$h_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$h_duration <<- NA_real_ })
 
-    # e: MR-Lasso
-    tryCatch(
-        {
-            res_e_time_1 <- Sys.time()
-            res_e <- MendelianRandomization::mr_lasso(mr_input_obj)
-            res_e_time_2 <- Sys.time()
-            res_e_estimtor <- calculate_mr_stats(res_e$Estimate, res_e$StdError)
-            results$e_theta_point <- sanitize_value(res_e$Estimate)
-            results$e_theta_se <- sanitize_value(res_e$StdError)
-            results$e_z <- sanitize_value(res_e_estimtor$z)
-            results$e_p_value <- sanitize_value(res_e$Pvalue)
-            results$e_duration <- sanitize_value(as.numeric(res_e_time_2 - res_e_time_1))
-        },
-        error = function(e) {
-            results$e_duration <<- NA
-        }
-    )
+  # i) MR-Egger (LM)       [原 h)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp_lm, bxse = sigma_vector_exp_lm,
+      by = beta_hat_out_lm, byse = sigma_vector_out_lm
+    ); if (is.null(inp)) stop("mr_input failed for Egger (LM)")
+    t1 <- Sys.time(); res_i <- MendelianRandomization::mr_egger(inp); t2 <- Sys.time()
+    results$i_theta_point <- res_i$Estimate
+    results$i_theta_se <- res_i$StdError.Est
+    results$i_z <- safe_z(res_i$Estimate, res_i$StdError.Est)
+    results$i_p_value <- res_i$Causal.pval
+    results$i_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$i_duration <<- NA_real_ })
 
-    # -------- 基础LMM为基础 --------
+  # j) MR-Lasso (LM)       [原 i)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp_lm, bxse = sigma_vector_exp_lm,
+      by = beta_hat_out_lm, byse = sigma_vector_out_lm
+    ); if (is.null(inp)) stop("mr_input failed for Lasso (LM)")
+    t1 <- Sys.time(); res_j <- MendelianRandomization::mr_lasso(inp); t2 <- Sys.time()
+    results$j_theta_point <- res_j$Estimate
+    results$j_theta_se <- res_j$StdError
+    results$j_z <- safe_z(res_j$Estimate, res_j$StdError)
+    results$j_p_value <- res_j$Pvalue
+    results$j_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$j_duration <<- NA_real_ })
+  ve <- data$data_exp$variance_explained
+  if (!is.null(ve)) {
+    exp_rows <- which(as.character(ve$Variable) == "Exposure")
+    if (length(exp_rows)) {
+      ve_x <- ve[exp_rows,]
 
-    # f: cml_overlap
-    tryCatch(
-        {
-            res_f_time_1 <- Sys.time()
-            res_f <- mr_cML_Overlap(phase_two_data_analysis_exp_gls$beta_hat, phase_two_data_analysis_out_gls$beta_hat, phase_two_data_analysis_exp_gls$beta_hat_se, phase_two_data_analysis_out_gls$beta_hat_se, n = n, rho = 0)
-            res_f_time_2 <- Sys.time()
-            res_f_estimtor <- calculate_mr_stats(res_f$MA_BIC_theta, res_f$MA_BIC_se)
-            results$f_theta_point <- sanitize_value(res_f$MA_BIC_theta)
-            results$f_theta_se <- sanitize_value(res_f$MA_BIC_se)
-            results$f_z <- sanitize_value(res_f_estimtor$z)
-            results$f_p_value <- sanitize_value(res_f$MA_BIC_p)
-            results$f_duration <- sanitize_value(as.numeric(res_f_time_2 - res_f_time_1))
-        },
-        error = function(e) {
-            results$f_duration <<- NA
-        }
-    )
+      get_prop <- function(key) {
+        idx <- which(grepl(key, ve_x$Component, fixed = TRUE))
+        if (length(idx)) as.numeric(ve_x$Proportion[idx[1]]) else NA_real_
+      }
 
-    # g: IVW
-    tryCatch(
-        {
-            mr_input_obj_gls <- MendelianRandomization::mr_input(bx = as.vector(phase_two_data_analysis_exp_gls$beta_hat), bxse = as.vector(phase_two_data_analysis_exp_gls$beta_hat_se), by = as.vector(phase_two_data_analysis_out_gls$beta_hat), byse = as.vector(phase_two_data_analysis_out_gls$beta_hat_se))
-            res_g_time_1 <- Sys.time()
-            res_g <- MendelianRandomization::mr_ivw(mr_input_obj_gls)
-            res_g_time_2 <- Sys.time()
-            res_g_estimtor <- calculate_mr_stats(res_g$Estimate, res_g$StdError)
-            results$g_theta_point <- sanitize_value(res_g$Estimate)
-            results$g_theta_se <- sanitize_value(res_g$StdError)
-            results$g_z <- sanitize_value(res_g_estimtor$z)
-            results$g_p_value <- sanitize_value(res_g$Pvalue)
-            results$g_duration <- sanitize_value(as.numeric(res_g_time_2 - res_g_time_1))
-        },
-        error = function(e) {
-            results$g_duration <<- NA
-        }
-    )
+      r2_os <- get_prop("Offspring SNPs")
+      r2_fs <- get_prop("Father SNPs")
+      r2_ms <- get_prop("Mother SNPs")
+      results$realized_R2_exp_offspring <- r2_os
+      results$realized_R2_exp_father <- r2_fs
+      results$realized_R2_exp_mother <- r2_ms
+      results$realized_R2_exp_total <- sum(r2_os, r2_fs, r2_ms, na.rm = TRUE)
+    }
+  }
+  if (rsq_index) {
+    results$father_snps <- data$data_exp$data$father_snps
+    results$mother_snps <- data$data_exp$data$mother_snps
+    results$offspring_snps <- data$data_exp$data$offspring_snps
+    results$offspring_expose <- data$data_exp$data$offspring_expose
+  }
 
-    # h: MR-Egger
-    tryCatch(
-        {
-            res_h_time_1 <- Sys.time()
-            res_h <- MendelianRandomization::mr_egger(mr_input_obj_gls)
-            res_h_time_2 <- Sys.time()
-            res_h_estimtor <- calculate_mr_stats(res_h$Estimate, res_h$StdError.Est)
-            results$h_theta_point <- sanitize_value(res_h$Estimate)
-            results$h_theta_se <- sanitize_value(res_h$StdError.Est)
-            results$h_z <- sanitize_value(res_h_estimtor$z)
-            results$h_p_value <- sanitize_value(res_h$Causal.pval)
-            results$h_duration <- sanitize_value(as.numeric(res_h_time_2 - res_h_time_1))
-        },
-        error = function(e) {
-            results$h_duration <<- NA
-        }
-    )
-
-    # i: MR-Lasso
-    tryCatch(
-        {
-            res_i_time_1 <- Sys.time()
-            res_i <- MendelianRandomization::mr_lasso(mr_input_obj_gls)
-            res_i_time_2 <- Sys.time()
-            res_i_estimtor <- calculate_mr_stats(res_i$Estimate, res_i$StdError)
-            results$i_theta_point <- sanitize_value(res_i$Estimate)
-            results$i_theta_se <- sanitize_value(res_i$StdError)
-            results$i_z <- sanitize_value(res_i_estimtor$z)
-            results$i_p_value <- sanitize_value(res_i$Pvalue)
-            results$i_duration <- sanitize_value(as.numeric(res_i_time_2 - res_i_time_1))
-        },
-        error = function(e) {
-            results$i_duration <<- NA
-        }
-    )
-
-    return(results)
+  return(results)
 }
 
-# %% 模拟
+triplet_family_simulation_once_robust_new <- function(
+# ======================= 样本量 & 随机性 =======================
+n = 1000,
+seed = NULL,
+# ======================= 位点与 γ 抽样设定 ======================
+n_snps = 10L,                       # 三路共用的位点数（每路各 n_snps 个 SNP）
+gamma_mu_os = 0.1, gamma_sd_os = 0.0001,   # 子代 γ ~ N(mu, sd^2)
+gamma_mu_fs = 0.05, gamma_sd_fs = 0.0001,   # 父亲 γ
+gamma_mu_ms = 0.07, gamma_sd_ms = 0.0001,   # 母亲 γ
+# 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
+maf_min = 0.1, maf_max = 0.5,
+# 两样本 MR：第二套样本是否与第一套共用“真 γ”
+use_same_gamma_for_h = TRUE,
+# =================== 混杂/共享环境 & 因果/残差 ==================
+sigma_confounding_exp = 0.1,
+sigma_correlation_exp = 0.1,
+sigma_confounding_out = 0.1,
+sigma_correlation_out = 0.1,
+beta_exp_to_out = 0,
+sigma_lon_sq = 1,
+sigma_psi_sq = 1,
+# ============================ 其它 =============================
+assortative_mating_strength = 0.5,
+p = 1, q = 1,
+# =================== InSIDE 统一控制（相关系数法） ===================
+# 子代 α 与 子代 γ 的相关
+rho_inside_os = 0,
+pi_valid_os = 1,
+alpha_os_mu = 0.0,
+alpha_os_sd = 0.05,
+# 父 α 与 父 γ 的相关
+rho_inside_fs = 0,
+pi_valid_fs = 1,
+alpha_fs_mu = 0.0,
+alpha_fs_sd = 0.05,
+# 母 α 与 母 γ 的相关
+rho_inside_ms = 0,
+pi_valid_ms = 1,
+alpha_ms_mu = 0.0,
+alpha_ms_sd = 0.05, rsq_index = FALSE, ...
+) {
+  if (!is.null(seed)) set.seed(seed)
+
+  # ===================== 结果骨架（含诊断与R²） =====================
+  results <- list(
+    a_theta_point = NA_real_, a_theta_se = NA_real_, a_z = NA_real_,
+    a_p_value = NA_real_, a_duration = NA_real_,
+    b_theta_point = NA_real_, b_theta_se = NA_real_, b_z = NA_real_,
+    b_p_value = NA_real_, b_duration = NA_real_,
+    c_theta_point = NA_real_, c_theta_se = NA_real_, c_z = NA_real_,
+    c_p_value = NA_real_, c_duration = NA_real_,
+    d_theta_point = NA_real_, d_theta_se = NA_real_, d_z = NA_real_,
+    d_p_value = NA_real_, d_duration = NA_real_,
+    e_theta_point = NA_real_, e_theta_se = NA_real_, e_z = NA_real_,
+    e_p_value = NA_real_, e_duration = NA_real_,
+    f_theta_point = NA_real_, f_theta_se = NA_real_, f_z = NA_real_,
+    f_p_value = NA_real_, f_duration = NA_real_,
+    g_theta_point = NA_real_, g_theta_se = NA_real_, g_z = NA_real_,
+    g_p_value = NA_real_, g_duration = NA_real_,
+    h_theta_point = NA_real_, h_theta_se = NA_real_, h_z = NA_real_,
+    h_p_value = NA_real_, h_duration = NA_real_,
+    i_theta_point = NA_real_, i_theta_se = NA_real_, i_z = NA_real_,
+    i_p_value = NA_real_, i_duration = NA_real_,
+    j_theta_point = NA_real_, j_theta_se = NA_real_, j_z = NA_real_,
+    j_p_value = NA_real_, j_duration = NA_real_
+  )
+
+  # ============================ 小工具 =============================
+  sec_diff <- function(t1, t2) as.numeric(difftime(t2, t1, units = "secs"))
+  safe_z <- function(est, se) ifelse(is.finite(se) && se > 0, est / se, NA_real_)
+
+  make_mr_input <- function(bx, bxse, by, byse) {
+    tryCatch(
+      MendelianRandomization::mr_input(
+        bx = as.vector(bx), bxse = as.vector(bxse),
+        by = as.vector(by), byse = as.vector(byse)
+      ),
+      error = function(e) NULL
+    )
+  }
+
+  # E[Var(G)] for G~Binom(2,p), p~Unif[a,b]
+  .EVarG_unif <- function(a, b) {
+    Ep <- (a + b) / 2
+    Ep2 <- (b^3 - a^3) / (3 * (b - a))
+    2 * (Ep - Ep2)
+  }
+
+
+  # 实现 gamma 和 alpha 的计算使用多元正态回归得到
+  gamma_alpha_function <- function(gamma_mu_os, alpha_os_mu, rho_inside_os, gamma_sd_os, alpha_os_sd, n_snps) {
+    mu_os_list <- c(rep(gamma_mu_os, n_snps), rep(alpha_os_mu, n_snps))
+
+    Sigma_os <- diag(x = 1, nrow = 2 * n_snps)
+    for (i in 1:(n_snps)) {
+      j <- i + n_snps
+      Sigma_os[i, j] <- rho_inside_os
+      Sigma_os[j, i] <- rho_inside_os # 协方差矩阵是对称的
+    }
+    std_dev_a <- sqrt(gamma_sd_os)
+    std_dev_b <- sqrt(alpha_os_sd)
+    std_devs <- c(rep(std_dev_a, n_snps), rep(std_dev_b, n_snps))
+    Sigma_os <- diag(std_devs) %*% Sigma_os %*% diag(std_devs)
+    gamma_os <- mvrnorm(1, mu = mu_os_list, Sigma = Sigma_os)
+    return(gamma_os)
+  }
+
+  gamma_os <- gamma_alpha_function(gamma_mu_os, alpha_os_mu, rho_inside_os, gamma_sd_os, alpha_os_sd, n_snps)
+  gamma_fs <- gamma_alpha_function(gamma_mu_fs, alpha_fs_mu, rho_inside_fs, gamma_sd_fs, alpha_fs_sd, n_snps)
+  gamma_ms <- gamma_alpha_function(gamma_mu_ms, alpha_ms_mu, rho_inside_ms, gamma_sd_ms, alpha_ms_sd, n_snps)
+
+
+  valid_snps <- sample(1:n_snps, n_snps * pi_valid_os)
+  gamma_os[(n_snps + valid_snps)] <- 0
+  valid_snps <- sample(1:n_snps, n_snps * pi_valid_fs)
+  gamma_fs[(n_snps + valid_snps)] <- 0
+  gamma_ms[(n_snps + valid_snps)] <- 0
+
+  # =================== 3) 两样本：第二套 γ 的选择 ===================
+  if (isTRUE(use_same_gamma_for_h)) {
+    h_os <- gamma_os[1:n_snps]
+    h_fs <- gamma_fs[1:n_snps]
+    h_ms <- gamma_ms[1:n_snps]
+  } else {
+    # 重抽并按同一目标 R² 方案缩放（与第一套在分布上匹配）
+    h_os_base <- rnorm(n_snps, mean = gamma_mu_os, sd = gamma_sd_os)
+    h_fs_base <- rnorm(n_snps, mean = gamma_mu_fs, sd = gamma_sd_fs)
+    h_ms_base <- rnorm(n_snps, mean = gamma_mu_ms, sd = gamma_sd_ms)
+    h_os <- h_os_base
+    h_fs <- h_fs_base
+    h_ms <- h_ms_base
+  }
+
+  # =================== 4) 生成数据（送入你的生成器） ===================
+  data <- generate_mr_trio_data_matrix_ultra(
+    n = n, seed = seed,
+    # 暴露侧 γ（已按目标 R² 缩放）
+    beta_os_to_oe_exp = gamma_os[1:n_snps],
+    beta_fs_to_oe_exp = gamma_fs[1:n_snps],
+    beta_ms_to_oe_exp = gamma_ms[1:n_snps],
+    sigma_confounding_exp = sigma_confounding_exp,
+    sigma_correlation_exp = sigma_correlation_exp,
+    # 第二套（独立样本）的暴露效应
+    h_beta_os_to_oe_exp = h_os,
+    h_beta_fs_to_oe_exp = h_fs,
+    h_beta_ms_to_oe_exp = h_ms,
+    # 结局侧多效性 α：完全由 InSIDE 模块生成
+    beta_os_to_oe_out = gamma_os[(n_snps + 1):(2 * n_snps)],
+    beta_fs_to_oe_out = gamma_fs[(n_snps + 1):(2 * n_snps)],
+    beta_ms_to_oe_out = gamma_ms[(n_snps + 1):(2 * n_snps)],
+    sigma_confounding_out = sigma_confounding_out,
+    sigma_correlation_out = sigma_correlation_out,
+    beta_exp_to_out = beta_exp_to_out,
+    sigma_lon_sq = sigma_lon_sq,
+    sigma_psi_sq = sigma_psi_sq,
+    assortative_mating_strength = assortative_mating_strength
+  )
+  # =================== 5) FGWAS 汇总与随机成员回归 ===================
+  data_exp <- fgwas_for_trio_data(data$data_exp$data, predicted_outcome = "expose")
+  data_out <- fgwas_for_trio_data(data$data_out$data, predicted_outcome = "outcome")
+
+
+  beta_hat_exp <- data_exp$beta_hat
+  beta_hat_out <- data_out$beta_hat
+  beta_sigma_exp <- data_exp$beta_sigma
+  beta_sigma_out <- data_out$beta_sigma
+
+  sigma_vector_exp <- sapply(beta_sigma_exp, function(mat) sqrt(mat[1, 1]))
+  sigma_vector_out <- sapply(beta_sigma_out, function(mat) sqrt(mat[1, 1]))
+
+  data_exp_lm <- fgwas_random_member_regression(data$data_exp$data, predicted_outcome = "expose")
+  data_out_lm <- fgwas_random_member_regression(data$data_out$data, predicted_outcome = "outcome")
+
+  beta_hat_exp_lm <- data_exp_lm$beta_hat
+  beta_hat_out_lm <- data_out_lm$beta_hat
+  sigma_vector_exp_lm <- sapply(data_exp_lm$beta_sigma, function(mat) sqrt(mat[1, 1]))
+  sigma_vector_out_lm <- sapply(data_out_lm$beta_sigma, function(mat) sqrt(mat[1, 1]))
+
+  # =================== 6) 方法评估（新顺序） ===================
+  tryCatch({
+    t1 <- Sys.time()
+    res_b <- MRcML_family_dp(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1 / 3, T = 100
+    )
+    t2 <- Sys.time()
+    results$b_theta_point <- res_b$alpha_bma
+    results$b_theta_se <- res_b$se_bma
+    results$b_z <- safe_z(res_b$alpha_bma, res_b$se_bma)
+    results$b_p_value <- res_b$p_value
+    results$b_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+  # a) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_a <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = q
+    )
+    t2 <- Sys.time()
+    results$a_theta_point <- res_a$alpha_bma
+    results$a_theta_se <- res_a$se_bma
+    results$a_z <- safe_z(res_a$alpha_bma, res_a$se_bma)
+    results$a_p_value <- 2 * pnorm(abs(results$a_z), lower.tail = FALSE)
+    results$a_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+  # c) cML_Overlap (FGWAS) [原 a)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_c <- mr_cML_Overlap(
+      beta_hat_exp[, 1], beta_hat_out[, 1],
+      sigma_vector_exp, sigma_vector_out,
+      n = n, rho = 0
+    )
+    t2 <- Sys.time()
+    results$c_theta_point <- res_c$MA_BIC_theta
+    results$c_theta_se <- res_c$MA_BIC_se
+    results$c_z <- safe_z(res_c$MA_BIC_theta, res_c$MA_BIC_se)
+    results$c_p_value <- res_c$MA_BIC_p
+    results$c_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$c_duration <<- NA_real_ })
+
+  # d) IVW (FGWAS)         [原 c)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp[, 1], bxse = sigma_vector_exp,
+      by = beta_hat_out[, 1], byse = sigma_vector_out
+    ); if (is.null(inp)) stop("mr_input failed for IVW (FGWAS)")
+    t1 <- Sys.time(); res_d <- MendelianRandomization::mr_ivw(inp); t2 <- Sys.time()
+    results$d_theta_point <- res_d$Estimate
+    results$d_theta_se <- res_d$StdError
+    results$d_z <- safe_z(res_d$Estimate, res_d$StdError)
+    results$d_p_value <- res_d$Pvalue
+    results$d_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$d_duration <<- NA_real_ })
+
+  # e) MR-Egger (FGWAS)    [原 d)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp[, 1], bxse = sigma_vector_exp,
+      by = beta_hat_out[, 1], byse = sigma_vector_out
+    ); if (is.null(inp)) stop("mr_input failed for Egger (FGWAS)")
+    t1 <- Sys.time(); res_e <- MendelianRandomization::mr_egger(inp); t2 <- Sys.time()
+    results$e_theta_point <- res_e$Estimate
+    results$e_theta_se <- res_e$StdError.Est
+    results$e_z <- safe_z(res_e$Estimate, res_e$StdError.Est)
+    results$e_p_value <- res_e$Causal.pval
+    results$e_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$e_duration <<- NA_real_ })
+
+  # f) MR-Lasso (FGWAS)    [原 e)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp[, 1], bxse = sigma_vector_exp,
+      by = beta_hat_out[, 1], byse = sigma_vector_out
+    ); if (is.null(inp)) stop("mr_input failed for Lasso (FGWAS)")
+    t1 <- Sys.time(); res_f <- MendelianRandomization::mr_lasso(inp); t2 <- Sys.time()
+    results$f_theta_point <- res_f$Estimate
+    results$f_theta_se <- res_f$StdError
+    results$f_z <- safe_z(res_f$Estimate, res_f$StdError)
+    results$f_p_value <- res_f$Pvalue
+    results$f_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$f_duration <<- NA_real_ })
+
+  # g) cML_Overlap (LM)    [原 f)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_g <- mr_cML_Overlap(
+      beta_hat_exp_lm, beta_hat_out_lm,
+      sigma_vector_exp_lm, sigma_vector_out_lm,
+      n = n, rho = 0
+    )
+    t2 <- Sys.time()
+    results$g_theta_point <- res_g$MA_BIC_theta
+    results$g_theta_se <- res_g$MA_BIC_se
+    results$g_z <- safe_z(res_g$MA_BIC_theta, res_g$MA_BIC_se)
+    results$g_p_value <- res_g$MA_BIC_p
+    results$g_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$g_duration <<- NA_real_ })
+
+  # h) IVW (LM)            [原 g)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp_lm, bxse = sigma_vector_exp_lm,
+      by = beta_hat_out_lm, byse = sigma_vector_out_lm
+    ); if (is.null(inp)) stop("mr_input failed for IVW (LM)")
+    t1 <- Sys.time(); res_h <- MendelianRandomization::mr_ivw(inp); t2 <- Sys.time()
+    results$h_theta_point <- res_h$Estimate
+    results$h_theta_se <- res_h$StdError
+    results$h_z <- safe_z(res_h$Estimate, res_h$StdError)
+    results$h_p_value <- res_h$Pvalue
+    results$h_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$h_duration <<- NA_real_ })
+
+  # i) MR-Egger (LM)       [原 h)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp_lm, bxse = sigma_vector_exp_lm,
+      by = beta_hat_out_lm, byse = sigma_vector_out_lm
+    ); if (is.null(inp)) stop("mr_input failed for Egger (LM)")
+    t1 <- Sys.time(); res_i <- MendelianRandomization::mr_egger(inp); t2 <- Sys.time()
+    results$i_theta_point <- res_i$Estimate
+    results$i_theta_se <- res_i$StdError.Est
+    results$i_z <- safe_z(res_i$Estimate, res_i$StdError.Est)
+    results$i_p_value <- res_i$Causal.pval
+    results$i_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$i_duration <<- NA_real_ })
+
+  # j) MR-Lasso (LM)       [原 i)]
+  tryCatch({
+    inp <- make_mr_input(
+      bx = beta_hat_exp_lm, bxse = sigma_vector_exp_lm,
+      by = beta_hat_out_lm, byse = sigma_vector_out_lm
+    ); if (is.null(inp)) stop("mr_input failed for Lasso (LM)")
+    t1 <- Sys.time(); res_j <- MendelianRandomization::mr_lasso(inp); t2 <- Sys.time()
+    results$j_theta_point <- res_j$Estimate
+    results$j_theta_se <- res_j$StdError
+    results$j_z <- safe_z(res_j$Estimate, res_j$StdError)
+    results$j_p_value <- res_j$Pvalue
+    results$j_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$j_duration <<- NA_real_ })
+
+
+  ve <- data$data_exp$variance_explained
+  if (!is.null(ve)) {
+    exp_rows <- which(as.character(ve$Variable) == "Exposure")
+    if (length(exp_rows)) {
+      ve_x <- ve[exp_rows,]
+
+      get_prop <- function(key) {
+        idx <- which(grepl(key, ve_x$Component, fixed = TRUE))
+        if (length(idx)) as.numeric(ve_x$Proportion[idx[1]]) else NA_real_
+      }
+
+      r2_os <- get_prop("Offspring SNPs")
+      r2_fs <- get_prop("Father SNPs")
+      r2_ms <- get_prop("Mother SNPs")
+      results$realized_R2_exp_offspring <- r2_os
+      results$realized_R2_exp_father <- r2_fs
+      results$realized_R2_exp_mother <- r2_ms
+      results$realized_R2_exp_total <- sum(r2_os, r2_fs, r2_ms, na.rm = TRUE)
+    }
+  }
+  if (rsq_index) {
+    results$father_snps <- data$data_exp$data$father_snps
+    results$mother_snps <- data$data_exp$data$mother_snps
+    results$offspring_snps <- data$data_exp$data$offspring_snps
+    results$offspring_expose <- data$data_exp$data$offspring_expose
+  }
+
+  return(results)
+}
+
+
+triplet_family_simulation_once_robust_new_1 <- function(
+# ======================= 样本量 & 随机性 =======================
+n = 1000,
+seed = NULL,
+# ======================= 位点与 γ 抽样设定 ======================
+n_snps = 20L,                       # 三路共用的位点数（每路各 n_snps 个 SNP）
+gamma_mu_os = 0.1, gamma_sd_os = 0.0001,   # 子代 γ ~ N(mu, sd^2)
+gamma_mu_fs = 0.05, gamma_sd_fs = 0.0001,   # 父亲 γ
+gamma_mu_ms = 0.07, gamma_sd_ms = 0.0001,   # 母亲 γ
+# 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
+maf_min = 0.1, maf_max = 0.5,
+# 两样本 MR：第二套样本是否与第一套共用“真 γ”
+use_same_gamma_for_h = TRUE,
+# =================== 混杂/共享环境 & 因果/残差 ==================
+sigma_confounding_exp = 0.1,
+sigma_correlation_exp = 0.1,
+sigma_confounding_out = 0.1,
+sigma_correlation_out = 0.1,
+beta_exp_to_out = 0,
+sigma_lon_sq = 1,
+sigma_psi_sq = 1,
+# ============================ 其它 =============================
+assortative_mating_strength = 0.5,
+p = 1, q = 1,
+# =================== InSIDE 统一控制（相关系数法） ===================
+# 子代 α 与 子代 γ 的相关
+rho_inside_os = 0,
+pi_valid_os = 1,
+alpha_os_mu = 0.0,
+alpha_os_sd = 0.05,
+# 父 α 与 父 γ 的相关
+rho_inside_fs = 0,
+pi_valid_fs = 1,
+alpha_fs_mu = 0.0,
+alpha_fs_sd = 0.05,
+# 母 α 与 母 γ 的相关
+rho_inside_ms = 0,
+pi_valid_ms = 1,
+alpha_ms_mu = 0.0,
+alpha_ms_sd = 0.05, rsq_index = FALSE, ...
+) {
+  if (!is.null(seed)) set.seed(seed)
+
+  # ===================== 结果骨架（含诊断与R²） =====================
+  results <- list(
+    a_theta_point = NA_real_, a_theta_se = NA_real_, a_z = NA_real_,
+    a_p_value = NA_real_, a_duration = NA_real_,
+    b_theta_point = NA_real_, b_theta_se = NA_real_, b_z = NA_real_,
+    b_p_value = NA_real_, b_duration = NA_real_,
+    c_theta_point = NA_real_, c_theta_se = NA_real_, c_z = NA_real_,
+    c_p_value = NA_real_, c_duration = NA_real_,
+    d_theta_point = NA_real_, d_theta_se = NA_real_, d_z = NA_real_,
+    d_p_value = NA_real_, d_duration = NA_real_
+  )
+
+  # ============================ 小工具 =============================
+  sec_diff <- function(t1, t2) as.numeric(difftime(t2, t1, units = "secs"))
+  safe_z <- function(est, se) ifelse(is.finite(se) && se > 0, est / se, NA_real_)
+
+
+  # 实现 gamma 和 alpha 的计算使用多元正态回归得到
+  gamma_alpha_function <- function(gamma_mu_os, alpha_os_mu, rho_inside_os, gamma_sd_os, alpha_os_sd, n_snps) {
+    mu_os_list <- c(rep(gamma_mu_os, n_snps), rep(alpha_os_mu, n_snps))
+
+    Sigma_os <- diag(x = 1, nrow = 2 * n_snps)
+    for (i in 1:(n_snps)) {
+      j <- i + n_snps
+      Sigma_os[i, j] <- rho_inside_os
+      Sigma_os[j, i] <- rho_inside_os # 协方差矩阵是对称的
+    }
+    std_dev_a <- sqrt(gamma_sd_os)
+    std_dev_b <- sqrt(alpha_os_sd)
+    std_devs <- c(rep(std_dev_a, n_snps), rep(std_dev_b, n_snps))
+    Sigma_os <- diag(std_devs) %*% Sigma_os %*% diag(std_devs)
+    gamma_os <- mvrnorm(1, mu = mu_os_list, Sigma = Sigma_os)
+    return(gamma_os)
+  }
+
+  gamma_os <- gamma_alpha_function(gamma_mu_os, alpha_os_mu, rho_inside_os, gamma_sd_os, alpha_os_sd, n_snps)
+  gamma_fs <- gamma_alpha_function(gamma_mu_fs, alpha_fs_mu, rho_inside_fs, gamma_sd_fs, alpha_fs_sd, n_snps)
+  gamma_ms <- gamma_alpha_function(gamma_mu_ms, alpha_ms_mu, rho_inside_ms, gamma_sd_ms, alpha_ms_sd, n_snps)
+
+
+  valid_snps <- sample(1:n_snps, n_snps * pi_valid_os)
+  gamma_os[(n_snps + valid_snps)] <- 0
+  valid_snps <- sample(1:n_snps, n_snps * pi_valid_fs)
+  gamma_fs[(n_snps + valid_snps)] <- 0
+  gamma_ms[(n_snps + valid_snps)] <- 0
+
+  # =================== 3) 两样本：第二套 γ 的选择 ===================
+  if (isTRUE(use_same_gamma_for_h)) {
+    h_os <- gamma_os[1:n_snps]
+    h_fs <- gamma_fs[1:n_snps]
+    h_ms <- gamma_ms[1:n_snps]
+  } else {
+    # 重抽并按同一目标 R² 方案缩放（与第一套在分布上匹配）
+    h_os_base <- rnorm(n_snps, mean = gamma_mu_os, sd = gamma_sd_os)
+    h_fs_base <- rnorm(n_snps, mean = gamma_mu_fs, sd = gamma_sd_fs)
+    h_ms_base <- rnorm(n_snps, mean = gamma_mu_ms, sd = gamma_sd_ms)
+    h_os <- h_os_base
+    h_fs <- h_fs_base
+    h_ms <- h_ms_base
+  }
+
+  # =================== 4) 生成数据（送入你的生成器） ===================
+  data <- generate_mr_trio_data_matrix_ultra(
+    n = n, seed = seed,
+    # 暴露侧 γ（已按目标 R² 缩放）
+    beta_os_to_oe_exp = gamma_os[1:n_snps],
+    beta_fs_to_oe_exp = gamma_fs[1:n_snps],
+    beta_ms_to_oe_exp = gamma_ms[1:n_snps],
+    sigma_confounding_exp = sigma_confounding_exp,
+    sigma_correlation_exp = sigma_correlation_exp,
+    # 第二套（独立样本）的暴露效应
+    h_beta_os_to_oe_exp = h_os,
+    h_beta_fs_to_oe_exp = h_fs,
+    h_beta_ms_to_oe_exp = h_ms,
+    # 结局侧多效性 α：完全由 InSIDE 模块生成
+    beta_os_to_oe_out = gamma_os[(n_snps + 1):(2 * n_snps)],
+    beta_fs_to_oe_out = gamma_fs[(n_snps + 1):(2 * n_snps)],
+    beta_ms_to_oe_out = gamma_ms[(n_snps + 1):(2 * n_snps)],
+    sigma_confounding_out = sigma_confounding_out,
+    sigma_correlation_out = sigma_correlation_out,
+    beta_exp_to_out = beta_exp_to_out,
+    sigma_lon_sq = sigma_lon_sq,
+    sigma_psi_sq = sigma_psi_sq,
+    assortative_mating_strength = assortative_mating_strength
+  )
+  # =================== 5) FGWAS 汇总与随机成员回归 ===================
+  data_exp <- fgwas_for_trio_data(data$data_exp$data, predicted_outcome = "expose")
+  data_out <- fgwas_for_trio_data(data$data_out$data, predicted_outcome = "outcome")
+
+
+  beta_hat_exp <- data_exp$beta_hat
+  beta_hat_out <- data_out$beta_hat
+  beta_sigma_exp <- data_exp$beta_sigma
+  beta_sigma_out <- data_out$beta_sigma
+
+
+  # =================== 6) 方法评估（新顺序） ===================
+  # a) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_a <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1
+    )
+    t2 <- Sys.time()
+    results$a_theta_point <- res_a$alpha_bma
+    results$a_theta_se <- res_a$se_bma
+    results$a_z <- safe_z(res_a$alpha_bma, res_a$se_bma)
+    results$a_p_value <- 2 * pnorm(abs(results$a_z), lower.tail = FALSE)
+    results$a_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+  # b) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_b <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1 / 2
+    )
+    t2 <- Sys.time()
+    results$b_theta_point <- res_b$alpha_bma
+    results$b_theta_se <- res_b$se_bma
+    results$b_z <- safe_z(res_b$alpha_bma, res_b$se_bma)
+    results$b_p_value <- 2 * pnorm(abs(results$b_z), lower.tail = FALSE)
+    results$b_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+  # c) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_c <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1 / 3
+    )
+    t2 <- Sys.time()
+    results$c_theta_point <- res_c$alpha_bma
+    results$c_theta_se <- res_c$se_bma
+    results$c_z <- safe_z(res_c$alpha_bma, res_c$se_bma)
+    results$c_p_value <- 2 * pnorm(abs(results$c_z), lower.tail = FALSE)
+    results$c_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+  # d) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_d <- MRcML_family_dp(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1 / 3, T = 300
+    )
+    t2 <- Sys.time()
+    results$d_theta_point <- res_d$alpha_bma
+    results$d_theta_se <- res_d$se_bma
+    results$d_z <- safe_z(res_d$alpha_bma, res_d$se_bma)
+    results$d_p_value <- res_d$p_value
+    results$d_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+
+  ve <- data$data_exp$variance_explained
+  if (!is.null(ve)) {
+    exp_rows <- which(as.character(ve$Variable) == "Exposure")
+    if (length(exp_rows)) {
+      ve_x <- ve[exp_rows,]
+
+      get_prop <- function(key) {
+        idx <- which(grepl(key, ve_x$Component, fixed = TRUE))
+        if (length(idx)) as.numeric(ve_x$Proportion[idx[1]]) else NA_real_
+      }
+
+      r2_os <- get_prop("Offspring SNPs")
+      r2_fs <- get_prop("Father SNPs")
+      r2_ms <- get_prop("Mother SNPs")
+      results$realized_R2_exp_offspring <- r2_os
+      results$realized_R2_exp_father <- r2_fs
+      results$realized_R2_exp_mother <- r2_ms
+      results$realized_R2_exp_total <- sum(r2_os, r2_fs, r2_ms, na.rm = TRUE)
+    }
+  }
+  if (rsq_index) {
+    results$father_snps <- data$data_exp$data$father_snps
+    results$mother_snps <- data$data_exp$data$mother_snps
+    results$offspring_snps <- data$data_exp$data$offspring_snps
+    results$offspring_expose <- data$data_exp$data$offspring_expose
+  }
+  data_input <- list(beta_hat_exp, beta_hat_out, beta_sigma_exp, beta_sigma_out)
+  results <- list(results, data_input)
+  return(results)
+}
+
+
+triplet_family_simulation_once_robust_q <- function(
+# ======================= 样本量 & 随机性 =======================
+n = 1000,
+seed = NULL,
+# ======================= 位点与 γ 抽样设定 ======================
+n_snps = 20L,                       # 三路共用的位点数（每路各 n_snps 个 SNP）
+gamma_mu_os = 0.1, gamma_sd_os = 0.0001,   # 子代 γ ~ N(mu, sd^2)
+gamma_mu_fs = 0.05, gamma_sd_fs = 0.0001,   # 父亲 γ
+gamma_mu_ms = 0.07, gamma_sd_ms = 0.0001,   # 母亲 γ
+# 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
+maf_min = 0.1, maf_max = 0.5,
+# 两样本 MR：第二套样本是否与第一套共用“真 γ”
+use_same_gamma_for_h = TRUE,
+# =================== 混杂/共享环境 & 因果/残差 ==================
+sigma_confounding_exp = 0.1,
+sigma_correlation_exp = 0.1,
+sigma_confounding_out = 0.1,
+sigma_correlation_out = 0.1,
+beta_exp_to_out = 0,
+sigma_lon_sq = 1,
+sigma_psi_sq = 1,
+# ============================ 其它 =============================
+assortative_mating_strength = 0.5,
+p = 1, q = 1,
+# =================== InSIDE 统一控制（相关系数法） ===================
+# 子代 α 与 子代 γ 的相关
+rho_inside_os = 0,
+pi_valid_os = 1,
+alpha_os_mu = 0.0,
+alpha_os_sd = 0.05,
+# 父 α 与 父 γ 的相关
+rho_inside_fs = 0,
+pi_valid_fs = 1,
+alpha_fs_mu = 0.0,
+alpha_fs_sd = 0.05,
+# 母 α 与 母 γ 的相关
+rho_inside_ms = 0,
+pi_valid_ms = 1,
+alpha_ms_mu = 0.0,
+alpha_ms_sd = 0.05, rsq_index = FALSE, ...
+) {
+  if (!is.null(seed)) set.seed(seed)
+
+  # ===================== 结果骨架（含诊断与R²） =====================
+  results <- list(
+    a_theta_point = NA_real_, a_theta_se = NA_real_, a_z = NA_real_,
+    a_p_value = NA_real_, a_duration = NA_real_,
+    b_theta_point = NA_real_, b_theta_se = NA_real_, b_z = NA_real_,
+    b_p_value = NA_real_, b_duration = NA_real_,
+    c_theta_point = NA_real_, c_theta_se = NA_real_, c_z = NA_real_,
+    c_p_value = NA_real_, c_duration = NA_real_,
+    d_theta_point = NA_real_, d_theta_se = NA_real_, d_z = NA_real_,
+    d_p_value = NA_real_, d_duration = NA_real_,
+    e_theta_point = NA_real_, e_theta_se = NA_real_, e_z = NA_real_,
+    e_p_value = NA_real_, e_duration = NA_real_
+  )
+
+  # ============================ 小工具 =============================
+  sec_diff <- function(t1, t2) as.numeric(difftime(t2, t1, units = "secs"))
+  safe_z <- function(est, se) ifelse(is.finite(se) && se > 0, est / se, NA_real_)
+
+
+  # 实现 gamma 和 alpha 的计算使用多元正态回归得到
+  gamma_alpha_function <- function(gamma_mu_os, alpha_os_mu, rho_inside_os, gamma_sd_os, alpha_os_sd, n_snps) {
+    mu_os_list <- c(rep(gamma_mu_os, n_snps), rep(alpha_os_mu, n_snps))
+
+    Sigma_os <- diag(x = 1, nrow = 2 * n_snps)
+    for (i in 1:(n_snps)) {
+      j <- i + n_snps
+      Sigma_os[i, j] <- rho_inside_os
+      Sigma_os[j, i] <- rho_inside_os # 协方差矩阵是对称的
+    }
+    std_dev_a <- sqrt(gamma_sd_os)
+    std_dev_b <- sqrt(alpha_os_sd)
+    std_devs <- c(rep(std_dev_a, n_snps), rep(std_dev_b, n_snps))
+    Sigma_os <- diag(std_devs) %*% Sigma_os %*% diag(std_devs)
+    gamma_os <- mvrnorm(1, mu = mu_os_list, Sigma = Sigma_os)
+    return(gamma_os)
+  }
+
+  gamma_os <- gamma_alpha_function(gamma_mu_os, alpha_os_mu, rho_inside_os, gamma_sd_os, alpha_os_sd, n_snps)
+  gamma_fs <- gamma_alpha_function(gamma_mu_fs, alpha_fs_mu, rho_inside_fs, gamma_sd_fs, alpha_fs_sd, n_snps)
+  gamma_ms <- gamma_alpha_function(gamma_mu_ms, alpha_ms_mu, rho_inside_ms, gamma_sd_ms, alpha_ms_sd, n_snps)
+
+
+  valid_snps <- sample(1:n_snps, n_snps * pi_valid_os)
+  gamma_os[(n_snps + valid_snps)] <- 0
+  valid_snps <- sample(1:n_snps, n_snps * pi_valid_fs)
+  gamma_fs[(n_snps + valid_snps)] <- 0
+  gamma_ms[(n_snps + valid_snps)] <- 0
+
+  # =================== 3) 两样本：第二套 γ 的选择 ===================
+  if (isTRUE(use_same_gamma_for_h)) {
+    h_os <- gamma_os[1:n_snps]
+    h_fs <- gamma_fs[1:n_snps]
+    h_ms <- gamma_ms[1:n_snps]
+  } else {
+    # 重抽并按同一目标 R² 方案缩放（与第一套在分布上匹配）
+    h_os_base <- rnorm(n_snps, mean = gamma_mu_os, sd = gamma_sd_os)
+    h_fs_base <- rnorm(n_snps, mean = gamma_mu_fs, sd = gamma_sd_fs)
+    h_ms_base <- rnorm(n_snps, mean = gamma_mu_ms, sd = gamma_sd_ms)
+    h_os <- h_os_base
+    h_fs <- h_fs_base
+    h_ms <- h_ms_base
+  }
+
+  # =================== 4) 生成数据（送入你的生成器） ===================
+  data <- generate_mr_trio_data_matrix_ultra(
+    n = n, seed = seed,
+    # 暴露侧 γ（已按目标 R² 缩放）
+    beta_os_to_oe_exp = gamma_os[1:n_snps],
+    beta_fs_to_oe_exp = gamma_fs[1:n_snps],
+    beta_ms_to_oe_exp = gamma_ms[1:n_snps],
+    sigma_confounding_exp = sigma_confounding_exp,
+    sigma_correlation_exp = sigma_correlation_exp,
+    # 第二套（独立样本）的暴露效应
+    h_beta_os_to_oe_exp = h_os,
+    h_beta_fs_to_oe_exp = h_fs,
+    h_beta_ms_to_oe_exp = h_ms,
+    # 结局侧多效性 α：完全由 InSIDE 模块生成
+    beta_os_to_oe_out = gamma_os[(n_snps + 1):(2 * n_snps)],
+    beta_fs_to_oe_out = gamma_fs[(n_snps + 1):(2 * n_snps)],
+    beta_ms_to_oe_out = gamma_ms[(n_snps + 1):(2 * n_snps)],
+    sigma_confounding_out = sigma_confounding_out,
+    sigma_correlation_out = sigma_correlation_out,
+    beta_exp_to_out = beta_exp_to_out,
+    sigma_lon_sq = sigma_lon_sq,
+    sigma_psi_sq = sigma_psi_sq,
+    assortative_mating_strength = assortative_mating_strength
+  )
+  # =================== 5) FGWAS 汇总与随机成员回归 ===================
+  data_exp <- fgwas_for_trio_data(data$data_exp$data, predicted_outcome = "expose")
+  data_out <- fgwas_for_trio_data(data$data_out$data, predicted_outcome = "outcome")
+
+
+  beta_hat_exp <- data_exp$beta_hat
+  beta_hat_out <- data_out$beta_hat
+  beta_sigma_exp <- data_exp$beta_sigma
+  beta_sigma_out <- data_out$beta_sigma
+
+
+  # =================== 6) 方法评估（新顺序） ===================
+  # a) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_a <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1
+    )
+    t2 <- Sys.time()
+    results$a_theta_point <- res_a$alpha_bma
+    results$a_theta_se <- res_a$se_bma
+    results$a_z <- safe_z(res_a$alpha_bma, res_a$se_bma)
+    results$a_p_value <- 2 * pnorm(abs(results$a_z), lower.tail = FALSE)
+    results$a_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+  # b) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_b <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1 / 2
+    )
+    t2 <- Sys.time()
+    results$b_theta_point <- res_b$alpha_bma
+    results$b_theta_se <- res_b$se_bma
+    results$b_z <- safe_z(res_b$alpha_bma, res_b$se_bma)
+    results$b_p_value <- 2 * pnorm(abs(results$b_z), lower.tail = FALSE)
+    results$b_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+  # c) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_c <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1 / 3
+    )
+    t2 <- Sys.time()
+    results$c_theta_point <- res_c$alpha_bma
+    results$c_theta_se <- res_c$se_bma
+    results$c_z <- safe_z(res_c$alpha_bma, res_c$se_bma)
+    results$c_p_value <- 2 * pnorm(abs(results$c_z), lower.tail = FALSE)
+    results$c_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+  # d) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_d <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1 / 4
+    )
+    t2 <- Sys.time()
+    results$d_theta_point <- res_d$alpha_bma
+    results$d_theta_se <- res_d$se_bma
+    results$d_z <- safe_z(res_d$alpha_bma, res_d$se_bma)
+    results$d_p_value <- 2 * pnorm(abs(results$d_z), lower.tail = FALSE)
+    results$d_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+  # e) cML-family (FGWAS)  [原 b)]
+  tryCatch({
+    t1 <- Sys.time()
+    res_e <- cml_family_new(
+      a_values = 1:n_snps, b_values = 0:n_snps,
+      beta_hat_exp, beta_hat_out,
+      beta_sigma_exp, beta_sigma_out,
+      n = n, p = p, q = 1 / 5
+    )
+    t2 <- Sys.time()
+    results$e_theta_point <- res_e$alpha_bma
+    results$e_theta_se <- res_e$se_bma
+    results$e_z <- safe_z(res_e$alpha_bma, res_e$se_bma)
+    results$e_p_value <- 2 * pnorm(abs(results$e_z), lower.tail = FALSE)
+    results$e_duration <- sec_diff(t1, t2)
+  }, error = function(e) { results$a_duration <<- NA_real_ })
+
+
+  ve <- data$data_exp$variance_explained
+  if (!is.null(ve)) {
+    exp_rows <- which(as.character(ve$Variable) == "Exposure")
+    if (length(exp_rows)) {
+      ve_x <- ve[exp_rows,]
+
+      get_prop <- function(key) {
+        idx <- which(grepl(key, ve_x$Component, fixed = TRUE))
+        if (length(idx)) as.numeric(ve_x$Proportion[idx[1]]) else NA_real_
+      }
+
+      r2_os <- get_prop("Offspring SNPs")
+      r2_fs <- get_prop("Father SNPs")
+      r2_ms <- get_prop("Mother SNPs")
+      results$realized_R2_exp_offspring <- r2_os
+      results$realized_R2_exp_father <- r2_fs
+      results$realized_R2_exp_mother <- r2_ms
+      results$realized_R2_exp_total <- sum(r2_os, r2_fs, r2_ms, na.rm = TRUE)
+    }
+  }
+  if (rsq_index) {
+    results$father_snps <- data$data_exp$data$father_snps
+    results$mother_snps <- data$data_exp$data$mother_snps
+    results$offspring_snps <- data$data_exp$data$offspring_snps
+    results$offspring_expose <- data$data_exp$data$offspring_expose
+  }
+
+  return(results)
+}
+
+
+# 函数参数
 if (FALSE) {
-    source("统计模拟/MR 模拟（单次）.R")
-    a <- triplet_family_simulation_once_robust(
-        n = 1000, seed = NULL, maf = 0.3,
-        # --- 暴露(Exposure)的效应系数 ---
-        beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-        beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-        beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-        sigma_confounding_exp = 0.1, # 混杂U的方差
-        sigma_correlation_exp = 0.1, # 共享环境C的方差
-        # --- 暴露(Exposure)的效应系数（异质性） ---
-        h_beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-        h_beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-        h_beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-        # --- 结局(Outcome)的效应系数 ---
-        beta_os_to_oe_out = c(0.1, 0.1), # 水平多效性
-        beta_fs_to_oe_out = c(0.02, 0.1),
-        beta_ms_to_oe_out = c(0.02, 0.1),
-        sigma_confounding_out = 0.1, # 混杂U对结局的方差
-        sigma_correlation_out = 0.1, # 共享环境C对结局的方差
-        # --- 直接设定的参数 ---
-        beta_exp_to_out = 0.4, # 因果效应
-        sigma_lon_sq = 1, # 暴露的独立残差方差 (基准)
-        sigma_psi_sq = 1, # 结局的独立残差方差 (基准)
-        # --- 模拟流程控制参数 ---
-        assortative_mating_strength = 1000
-    )
-    a
-    phase_two_data_full <- generate_mr_trio_data_matrix_ultra(
-        n = 1000, n_snps = 10, n_pleiotropic = 0, n_expose_heterogeneity = 0,
-        p_f = 0.3, p_m = 0.3, beta_fs_to_oe_exp = 0.1, beta_ms_to_oe_exp = 0.1,
-        beta_os_to_oe_exp = 0.3,
-        h_beta_fs_to_oe_exp = 0.2,
-        h_beta_ms_to_oe_exp = 0.1,
-        h_beta_os_to_oe_exp = 0.3,
-        mean_beta_fs_to_oe_out = 0.1,
-        sd_beta_fs_to_oe_out = 0.05,
-        mean_beta_ms_to_oe_out = 0.1,
-        sd_beta_ms_to_oe_out = 0.05,
-        mean_beta_os_to_oe_out = 0.1,
-        sd_beta_os_to_oe_out = 0.05,
-        p_neg_pleiotropy = 0.5,
-        assortative_mating_strength = 0,
-        crowd_differences = 0,
-        beta_exp_to_out = 0, confounding_exp = 0.2,
-        confounding_out = 0.2,
-        correlation = 0.2, seed = NULL
-    )
-    # 常规纳入分析的数据（FGWAS）
-    data_exp <- phase_two_data_full$data_exp
-    data_out <- phase_two_data_full$data_out
+  n = 1000
+  seed = NULL
+  # ======================= 位点与 γ 抽样设定 ======================
+  n_snps = 10L # 三路共用的位点数（每路各 n_snps 个 SNP）
+  gamma_mu_os = 0.10
+  gamma_sd_os = 0.02   # 子代 γ ~ N(mu, sd^2)
+  gamma_mu_fs = 0.05
+  gamma_sd_fs = 0.01   # 父亲 γ
+  gamma_mu_ms = 0.05
+  gamma_sd_ms = 0.01   # 母亲 γ
+  # 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
+  maf_min = 0.1
+  maf_max = 0.5
+  # 两样本 MR：第二套样本是否与第一套共用“真 γ”
+  use_same_gamma_for_h = TRUE
+  # =================== 混杂/共享环境 & 因果/残差 ==================
+  sigma_confounding_exp = 0.1
+  sigma_correlation_exp = 0.1
+  sigma_confounding_out = 0.1
+  sigma_correlation_out = 0.1
+  sigma_lon_sq = 1
+  sigma_psi_sq = 1
 
-    phase_two_data_analysis_exp <- fgwas_for_data_matrix(data_exp,
-        predicted_outcome = "expose"
-    )
-    phase_two_data_analysis_out <- fgwas_for_data_matrix(data_out,
-        predicted_outcome = "outcome"
-    )
-    # 基于普通的lmm的数据
-    phase_two_data_analysis_exp_gls <- fgwas_for_data_matrix_single(
-        data_exp,
-        predicted_outcome = "expose"
-    )
-    phase_two_data_analysis_out_gls <- fgwas_for_data_matrix_single(
-        data_out,
-        predicted_outcome = "outcome"
-    )
+  # ============================ 其它 =============================
+  assortative_mating_strength = 0.5
+  p = 1
+  q = 1
 
-    res_a <- mr_cML_Overlap(
-        phase_two_data_analysis_exp$beta_hat[, 1],
-        phase_two_data_analysis_out$beta_hat[, 1],
-        phase_two_data_analysis_exp$beta_hat_se,
-        phase_two_data_analysis_out$beta_hat_se,
-        n = n, # 确认样本量参数
-        rho = 0
-    )
-
-    res_b <- cml_family_ultral_b(
-        beta_hat_exp = phase_two_data_analysis_exp$beta_hat,
-        beta_hat_out = phase_two_data_analysis_out$beta_hat,
-        beta_sigma_exp = phase_two_data_analysis_exp$Sigma_inv,
-        beta_sigma_out = phase_two_data_analysis_out$Sigma_inv,
-        n = n
-    )
-    res_b[[2]]$weighted_se
-
-    arrange(res_b[[1]], bic)
-    res_c <- cml_family_ultral(
-        phase_two_data_analysis_exp$beta_hat,
-        phase_two_data_analysis_out$beta_hat,
-        phase_two_data_analysis_exp$Sigma_inv,
-        phase_two_data_analysis_out$Sigma_inv,
-        n = n
-    )
-    res_c[[2]]$weighted_se
+  # =================== InSIDE 统一控制（相关系数法） ===================
+  # 子代 α 与 子代 γ 的相关
+  rho_inside_os = 0
+  pi_valid_os = 1
+  alpha_os_mu = 0.0
+  alpha_os_sd = 0.05
+  # 父 α 与 父 γ 的相关
+  rho_inside_fs = 0
+  pi_valid_fs = 1
+  alpha_fs_mu = 0.0
+  alpha_fs_sd = 0.05
+  # 母 α 与 母 γ 的相关
+  rho_inside_ms = 0
+  pi_valid_ms = 1
+  alpha_ms_mu = 0.0
+  alpha_ms_sd = 0.05
 }
 
 if (FALSE) {
-    a <- triplet_family_simulation_once_robust(
-        n = 10, # 要生成的总数据集数量
-        num_pleiotropic = 0,
-        n_expose_heterogeneity = 0,
-        N_exp = 1000, N_out = 1000,
-        p_f = 0.3, p_m = 0.3,
-        # --- 暴露效应 (当非零时的大小) ---
-        beta_FStoOE_exp = 0, beta_MStoOE_exp = 0,
-        beta_OStoOE_exp = 0.3,
-        # --- 暴露异质性 ---
-        h_beta_FStoOE_exp = 0.5, h_beta_MStoOE_exp = 0.5,
-        h_beta_OStoOE_exp = 0.3,
-        # --- 结局效应 / 水平多效性 (当非零时的分布参数) ---
-        # 子代基因型 -> 结局 (遗传叠加效应或基因多效性)
-        mean_beta_FStoOE_out = 0.1, sd_beta_FStoOE_out = 0.05,
-        mean_beta_MStoOE_out = 0.1, sd_beta_MStoOE_out = 0.05,
-        # 父母基因型 -> 结局 (应为子代自身SNP对结局的效应，即基因多效性; 参数名可能需对应调整)
-        mean_beta_OStoOE_out = 0, sd_beta_OStoOE_out = 0,
-        prop_negative_pleiotropy = 0, # 在指定为多效性的SNP中，其效应为负的比例 (0 到 1)
-        # 选型婚配
-        assortative_mating_prob = 0,
-        assortative_mating_strength = 1000, # 选型婚配对结局的影响因子
-        # 人群分层
-        ## 定义人群分层的差异(次等位基因频率差异)
-        crowd_stratification_differences = 0, # 用于模拟两个具有不同等位基因频率的亚群
-        # --- 其他效应 ---
-        beta_exp_to_out = 0, # 暴露对结局的真实因果效应
-        beta_confounding_exp = 0.2, # 影响暴露的混杂因素的方差 (效应大小为1)
-        beta_confounding_out = 0.2, # 影响结局的混杂因素的方差 (效应大小为1)
-        correlation = 0.2, # 共享环境因素的方差
-        seed = NULL
-    )
+  a <- triplet_family_simulation_once_robust_new()
+  pvalue_list <- rep(0, 500)
+  for (i in 1:500) {
+    results <- triplet_family_simulation_once_robust(
+      # ======================= 样本量 & 随机性 =======================
+      n = 10000,
+      seed = NULL,
+      # ======================= 位点与 γ 抽样设定 ======================
+      n_snps = 10L,                       # 三路共用的位点数（每路各 n_snps 个 SNP）
+      gamma_mu_os = 0.15, gamma_sd_os = 0.0001,   # 子代 γ ~ N(mu, sd^2)
+      gamma_mu_fs = 0.15, gamma_sd_fs = 0.0001,   # 父亲 γ
+      gamma_mu_ms = 0.15, gamma_sd_ms = 0.0001,   # 母亲 γ
+      # 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
+      maf_min = 0.1, maf_max = 0.5,
+      # 两样本 MR：第二套样本是否与第一套共用“真 γ”
+      use_same_gamma_for_h = TRUE,
+      # =================== 混杂/共享环境 & 因果/残差 ==================
+      sigma_confounding_exp = 0.1,
+      sigma_correlation_exp = 0.1,
+      sigma_confounding_out = 0.1,
+      sigma_correlation_out = 0.1,
+      beta_exp_to_out = 0,
+      sigma_lon_sq = 1,
+      sigma_psi_sq = 1,
+      # ============================ 其它 =============================
+      assortative_mating_strength = 0.5,
+      p = 1, q = 1,
+      # =================== InSIDE 统一控制（相关系数法） ===================
+      # 子代 α 与 子代 γ 的相关
+      rho_inside_os = 0,
+      pi_valid_os = 1,
+      alpha_os_mu = 0.0,
+      alpha_os_sd = 0.05,
+      # 父 α 与 父 γ 的相关
+      rho_inside_fs = 0,
+      pi_valid_fs = 1,
+      alpha_fs_mu = 0.0,
+      alpha_fs_sd = 0.05,
+      # 母 α 与 母 γ 的相关
+      rho_inside_ms = 0,
+      pi_valid_ms = 1,
+      alpha_ms_mu = 0.0,
+      alpha_ms_sd = 0.05)
+    results$b_p_value
+    pvalue_list[i] <- results$b_p_value
+  }
+  mean(pvalue_list < 0.05)
+}
+# 多核模拟
+if (FALSE) {
+  library(parallel)
 
-    a$b_p_value
-    a
+  n_iter <- 500
+  # 合理利用 CPU，给系统留 1 核
+  cores <- max(1, detectCores() - 1)
+
+  run_one <- function(i) {
+    # 把原来的参数原封不动搬过来，只把 seed 设成 i，保证每次不同、整体可复现
+    results <- triplet_family_simulation_once_robust(
+      # ======================= 样本量 & 随机性 =======================
+      n = 20000,
+      seed = i,
+      # ======================= 位点与 γ 抽样设定 ======================
+      n_snps = 20L,
+      gamma_mu_os = 0.15, gamma_sd_os = 0.0001,
+      gamma_mu_fs = 0.15, gamma_sd_fs = 0.0001,
+      gamma_mu_ms = 0.15, gamma_sd_ms = 0.0001,
+      maf_min = 0.3, maf_max = 0.5,
+      use_same_gamma_for_h = TRUE,
+      # =================== 混杂/共享环境 & 因果/残差 ==================
+      sigma_confounding_exp = 0.1,
+      sigma_correlation_exp = 0.1,
+      sigma_confounding_out = 0.1,
+      sigma_correlation_out = 0.1,
+      beta_exp_to_out = 0,
+      sigma_lon_sq = 1,
+      sigma_psi_sq = 1,
+      # ============================ 其它 =============================
+      assortative_mating_strength = 10000,
+      p = 1, q = 1,
+      # =================== InSIDE 统一控制（相关系数法） ===================
+      rho_inside_os = 0,
+      pi_valid_os = 1,
+      alpha_os_mu = 0.0,
+      alpha_os_sd = 0.0001,
+      rho_inside_fs = 0,
+      pi_valid_fs = 1,
+      alpha_fs_mu = 0.0,
+      alpha_fs_sd = 0.0001,
+      rho_inside_ms = 0,
+      pi_valid_ms = 1,
+      alpha_ms_mu = 0.0,
+      alpha_ms_sd = 0.0001
+    )
+    results$b_p_value
+  }
+
+  # 并行执行
+  pvalue_list <- unlist(
+    mclapply(1:n_iter, run_one, mc.cores = cores, mc.preschedule = TRUE)
+  )
+
+  # 结果
+  mean(pvalue_list < 0.05, na.rm = TRUE)
+
+
 }
