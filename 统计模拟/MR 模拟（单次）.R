@@ -20,7 +20,7 @@ library(MendelianRandomization)
 # %% 加载必要的包
 source("三联体数据生成函数/三联体数据生成函数.r") #
 source("FGWAS处理函数/FGWAS.r") # 加载 FGWAS 函数1
-source("cML-family/cML-family-new/cml_family_new.r")
+source("cML-family/cML-family-new/MRcML_family_MA.r")
 source("cML-family/MR-family/MR_family.r")
 
 
@@ -1291,7 +1291,8 @@ if (FALSE) {
 }
 
 if (FALSE) {
-  a <- triplet_family_simulation_once_robust_new()
+  a <- triplet_family_simulation_once_robust()
+  a
   pvalue_list <- rep(0, 500)
   for (i in 1:500) {
     results <- triplet_family_simulation_once_robust(
