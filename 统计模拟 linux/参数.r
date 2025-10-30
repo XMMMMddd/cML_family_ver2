@@ -229,7 +229,7 @@ param_InSide3_10 <- create_param_combinations_v2(
   constraints = constraints_InSide
 )
 param_list <- c(
-  param_zero_20, param_zero_10, param_InSide_20, param_InSide_10,
+  param_zero_10, param_zero_20, param_InSide_20, param_InSide_10,
   param_InSide2_20, param_InSide2_10, param_InSide3_20, param_InSide3_10
 )
 length(param_list)
