@@ -4,9 +4,11 @@ library(stringr)
 library(patchwork)
 library(grid)
 library(cowplot)
+# install.packages("patchwork")
 source("统计模拟 linux/cML_linux_para.R")
 source("统计模拟 linux/cML_linux.r.R")
 source("统计模拟 linux/参数.r")
+
 
 # 寻找解释比例
 if (FALSE) {
@@ -729,6 +731,8 @@ if (FALSE) {
 
   # 孩子和父母都可以有多效性
   ## 样本量为 20000 部分
+
+test_plot_1$plot
 
   test_plot_1 <- plot_box_function(param_list, filter_fun = function(comb) {
     with(comb, n_snps %in% 10L &&
