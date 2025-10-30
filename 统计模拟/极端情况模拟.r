@@ -393,15 +393,13 @@ if (FALSE) {
 
   # 第一种场景，两个都是极端多效性
   varying_params_zero_test <- list(
-    n = c(10002),
-    beta_exp_to_out = c(-0.2, -0.1, 0, 0.1, 0.2),
+    n = c(20000),
+    beta_exp_to_out = c(0),
     gamma_mu_fs = c(0.1),
     gamma_mu_ms = c(0.07),
-    pi_valid_ms = c(0.5),
-    pi_valid_fs = c(0.5),
-    pi_valid_os = c(0.5),
-    alpha_fs_mu = c(0),
-    alpha_ms_mu = c(0)
+    pi_valid_ms = c(1),
+    pi_valid_fs = c(1),
+    pi_valid_os = c(1),
   )
   param_zero <- create_param_combinations_v2(
     base_params_10,
@@ -409,13 +407,13 @@ if (FALSE) {
     constraints = constraints_valid
   )
   set_triplet_preload(
-    sim_function_name = "triplet_family_simulation_once_robust_new",
+    sim_function_name = "triplet_family_simulation_once_robust",
     preload_scripts = c("统计模拟/MR 模拟（单次）.R"),
     rep_index_arg = NULL   # 如果你的单次函数需要知道“第几次”，否则可留空
   )
   hashes <- run_parallel_simulations_v2(
     param_list = param_zero,
-    n_replications = 700,
+    n_replications = 1000,
     output_dir = "../simulation_f_2",
     mini_batch_size = 50,        # 极小批次
     max_cores_per_batch = 11,    # 单核心更安全
@@ -423,6 +421,7 @@ if (FALSE) {
     memory_limit_mb = 16000      # 严格内存限制
   )
   test_1 <- summarize_sim_rds(hashes)
+  mean(test_1[[1]]$b_pvalue < 0.05)
   ref_1 <- compute_rejection_curve(test_1, alpha = 0.05,
                                    # 如果你知道 5 个真值，直接给（示例）：
                                    true_values = c(-0.2, -0.1, 0, 0.1, 0.2),

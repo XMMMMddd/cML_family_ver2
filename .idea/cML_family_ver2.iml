@@ -9,6 +9,7 @@
       <excludeFolder url="file://$MODULE_DIR$/期望相关系数" />
       <excludeFolder url="file://$MODULE_DIR$/条形图" />
       <excludeFolder url="file://$MODULE_DIR$/计算相关系数" />
+      <excludeFolder url="file://$MODULE_DIR$/simulation_f_2" />
     </content>
     <orderEntry type="jdk" jdkName="FGWAS" jdkType="Python SDK" />
     <orderEntry type="sourceFolder" forTests="false" />
