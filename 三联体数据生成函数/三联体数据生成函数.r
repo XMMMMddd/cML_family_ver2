@@ -1,289 +1,39 @@
 library(tibble)
 
-generate_mr_trio_data_1 <- function(
-# 基本参数
-n = 1000, seed = NULL,
-# --- 暴露(Exposure)的效应系数 ---
-beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-sigma_confounding_exp = 0.1, # 混杂U的方差
-sigma_correlation_exp = 0.1, # 共享环境C的方差
-# --- 结局(Outcome)的效应系数 ---
-beta_os_to_oe_out = c(0.1, 0.1), # 水平多效性
-beta_fs_to_oe_out = c(0.02, 0.1),
-beta_ms_to_oe_out = c(0.02, 0.1),
-sigma_confounding_out = 0.1, # 混杂U对结局的方差
-sigma_correlation_out = 0.1, # 共享环境C对结局的方差
-# --- 直接设定的参数 ---
-beta_exp_to_out = 0.4, # 因果效应
-sigma_lon_sq = 1, # 暴露的独立残差方差 (基准)
-sigma_psi_sq = 1, # 结局的独立残差方差 (基准)
-# --- 模拟流程控制参数 ---
-assortative_mating_strength = 1000) {
-  # ===================================================================
-  # 1. 初始化和内置辅助函数
-  # ===================================================================
-  set.seed(seed)
-  n_snps <- length(beta_os_to_oe_exp)
-  beta_zero_vector <- rep(0, n_snps) # 用于无父代效应的场景
 
-  # --- 内置函数 1: 生成SNP矩阵 (修正了之前缺失的问题) ---
-  generate_snp_hwe_matrix <- function(n_samples, n_snps) {
-    # 1. 为每一个SNP生成一个在[0.1, 0.5]区间内均匀分布的随机MAF
-    #    这将创建一个长度为 n_snps 的向量，每个元素都是一个独立的MAF值
-    mafs_per_snp <- runif(n_snps, min = 0.1, max = 0.5)
-
-    # 2. 为rbinom()函数准备概率向量
-    #    rbinom需要一个长度为 n_samples * n_snps 的概率向量。
-    #    我们使用rep()函数，将每个SNP的MAF重复n_samples次，
-    #    这样可以确保同一列（同一个SNP）的所有样本都使用相同的MAF进行抽样。
-    prob_vector <- rep(mafs_per_snp, each = n_samples)
-
-    # 3. 使用二项分布生成基因型数据
-    #    size=2 代表每个位点有两个等位基因
-    genotypes <- rbinom(n_samples * n_snps, size = 2, prob = prob_vector)
-
-    # 4. 将生成的向量重塑为矩阵
-    matrix(genotypes, nrow = n_samples, ncol = n_snps)
-  }
-
-  # --- 内置函数 2: 模拟减数分裂传递等位基因 ---
-  get_transmitted_allele <- function(parent_snps) {
-    transmitted_alleles <- parent_snps / 2
-    het_positions <- which(parent_snps == 1)
-    if (length(het_positions) > 0) {
-      transmitted_alleles[het_positions] <- rbinom(length(het_positions), 1, 0.5)
-    }
-    return(transmitted_alleles)
-  }
-
-  # --- 内置函数 3: 生成表型 (暴露/结局) ---
-  generate_phenotype <- function(snps, snps_f, snps_m,
-                                 beta_o, beta_f, beta_m,
-                                 confounder, residual_var,
-                                 causal_term = 0) {
-    genetic_effect <- snps %*% beta_o +
-      snps_f %*% beta_f +
-      snps_m %*% beta_m
-    residual_effect <- rnorm(nrow(snps), mean = 0, sd = sqrt(residual_var))
-
-    phenotype <- causal_term +
-      genetic_effect +
-      confounder +
-      residual_effect
-    return(as.vector(phenotype))
-  }
-
-  # --- 内置函数 4: 选型婚配 (修正了对混杂U的处理) ---
-  assortative_mating_function <- function(d1, d2, am_strength) {
-    n <- nrow(d1$snps)
-    # 为排序添加随机噪声
-    d1$sort_pheno <- d1$expose + rnorm(n, 0, sd = sqrt(am_strength))
-    d2$sort_pheno <- d2$expose + rnorm(n, 0, sd = sqrt(am_strength))
-
-    # 根据加噪的表型排序
-    order1 <- order(d1$sort_pheno)
-    order2 <- order(d2$sort_pheno)
-
-    # 重新排列d1和d2的所有数据，确保所有个体信息(包括混杂U)被一同洗牌
-    d1_sorted <- lapply(d1, function(x) if (is.matrix(x)) x[order1, , drop = FALSE] else x[order1])
-    d2_sorted <- lapply(d2, function(x) if (is.matrix(x)) x[order2, , drop = FALSE] else x[order2])
-
-    return(list(d1_sorted, d2_sorted))
-  }
-
-  # ===================================================================
-  # 2. 生成初始人群和混杂因素
-  # ===================================================================
-  # 生成n个个体的稳定混杂因素U (会被代际传递和选型婚配影响)
-  confounding_exp_pop <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
-  confounding_out_pop <- rnorm(n, 0, sd = sqrt(sigma_confounding_out))
-
-  # --- 祖父母代 ---
-  gpf_data <- list(
-    snps = generate_snp_hwe_matrix(n, n_snps),
-    confound_exp = confounding_exp_pop, confound_out = confounding_out_pop
-  )
-  gmf_data <- list(
-    snps = generate_snp_hwe_matrix(n, n_snps),
-    confound_exp = confounding_exp_pop, confound_out = confounding_out_pop
-  )
-  gpm_data <- list(
-    snps = generate_snp_hwe_matrix(n, n_snps),
-    confound_exp = confounding_exp_pop, confound_out = confounding_out_pop
-  )
-  gmm_data <- list(
-    snps = generate_snp_hwe_matrix(n, n_snps),
-    confound_exp = confounding_exp_pop, confound_out = confounding_out_pop
-  )
-
-  # 为祖父母生成表型 (他们没有父代，所以父代效应为0)
-  gpf_data$expose <- generate_phenotype(
-    gpf_data$snps,
-    gpf_data$snps, gpf_data$snps, beta_os_to_oe_exp,
-    beta_zero_vector, beta_zero_vector, gpf_data$confound_exp, sigma_lon_sq
-  )
-  gmf_data$expose <- generate_phenotype(
-    gmf_data$snps,
-    gmf_data$snps, gmf_data$snps, beta_os_to_oe_exp,
-    beta_zero_vector, beta_zero_vector, gmf_data$confound_exp, sigma_lon_sq
-  )
-  gpm_data$expose <- generate_phenotype(
-    gpm_data$snps,
-    gpm_data$snps, gpm_data$snps, beta_os_to_oe_exp,
-    beta_zero_vector, beta_zero_vector, gpm_data$confound_exp, sigma_lon_sq
-  )
-  gmm_data$expose <- generate_phenotype(gmm_data$snps, gmm_data$snps, gmm_data$snps, beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector, gmm_data$confound_exp, sigma_lon_sq)
-
-  # ===================================================================
-  # 3. 第一轮选型婚配 (祖父母 -> 父母)
-  # ===================================================================
-  gpf_gmf_mated <- assortative_mating_function(gpf_data, gmf_data, assortative_mating_strength)
-  gpm_gmm_mated <- assortative_mating_function(gpm_data, gmm_data, assortative_mating_strength)
-
-  # --- 父母代 ---
-  # 父母继承了祖父母的基因和混杂U (经过了洗牌)
-  f_data <- list(
-    snps = get_transmitted_allele(gpf_gmf_mated[[1]]$snps) + get_transmitted_allele(gpf_gmf_mated[[2]]$snps),
-    confound_exp = gpf_gmf_mated[[1]]$confound_exp, # 继承父系混杂
-    confound_out = gpf_gmf_mated[[1]]$confound_out
-  )
-  m_data <- list(
-    snps = get_transmitted_allele(gpm_gmm_mated[[1]]$snps) + get_transmitted_allele(gpm_gmm_mated[[2]]$snps),
-    confound_exp = gpm_gmm_mated[[1]]$confound_exp, # 继承母系混杂
-    confound_out = gpm_gmm_mated[[1]]$confound_out
-  )
-
-  # 为父母生成暴露 (用于他们之间的婚配排序)
-  f_data$expose <- generate_phenotype(f_data$snps, gpf_gmf_mated[[1]]$snps, gpf_gmf_mated[[2]]$snps, beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp, f_data$confound_exp, sigma_lon_sq)
-  m_data$expose <- generate_phenotype(m_data$snps, gpm_gmm_mated[[1]]$snps, gpm_gmm_mated[[2]]$snps, beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp, m_data$confound_exp, sigma_lon_sq)
-
-  # ===================================================================
-  # 4. 第二轮选型婚配 (父母 -> 子女)
-  # ===================================================================
-  f_m_mated <- assortative_mating_function(f_data, m_data, assortative_mating_strength)
-  father_final <- f_m_mated[[1]]
-  mother_final <- f_m_mated[[2]]
-
-  # --- 子女代 ---
-  offspring_snps <- get_transmitted_allele(father_final$snps) + get_transmitted_allele(mother_final$snps)
-
-  # !!! 逻辑修正: 在父母配对完成后，为新家庭生成共享环境C !!!
-  correlation_exp_final <- rnorm(n, 0, sd = sqrt(sigma_correlation_exp))
-  correlation_out_final <- rnorm(n, 0, sd = sqrt(sigma_correlation_out))
-
-  # ===================================================================
-  # 5. 生成最终的暴露和结局数据
-  # ===================================================================
-  # --- 暴露 ---
-  offspring_expose_no_corr <- generate_phenotype(offspring_snps, father_final$snps, mother_final$snps, beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp, father_final$confound_exp, sigma_lon_sq)
-  offspring_expose <- offspring_expose_no_corr + correlation_exp_final
-
-  father_expose <- father_final$expose + correlation_exp_final
-  mother_expose <- mother_final$expose + correlation_exp_final
-
-  # --- 结局 ---
-  offspring_outcome_no_corr <- generate_phenotype(offspring_snps, father_final$snps, mother_final$snps, beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out, father_final$confound_out, sigma_psi_sq, causal_term = beta_exp_to_out * offspring_expose)
-  offspring_outcome <- offspring_outcome_no_corr + correlation_out_final
-
-  father_outcome <- generate_phenotype(father_final$snps, gpf_gmf_mated[[1]]$snps, gpf_gmf_mated[[2]]$snps, beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out, father_final$confound_out, sigma_psi_sq, causal_term = beta_exp_to_out * father_expose) + correlation_out_final
-  mother_outcome <- generate_phenotype(mother_final$snps, gpm_gmm_mated[[1]]$snps, gpm_gmm_mated[[2]]$snps, beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out, mother_final$confound_out, sigma_psi_sq, causal_term = beta_exp_to_out * mother_expose) + correlation_out_final
-
-  # ===================================================================
-  # 6. 计算各组分的方差解释比例
-  # ===================================================================
-  # --- 暴露X的方差分解 ---
-  var_x_total <- var(offspring_expose)
-  var_x_components <- tibble(
-    Variable = "Exposure",
-    Component = c(
-      "Offspring SNPs", "Father SNPs (Nurture)", "Mother SNPs (Nurture)",
-      "Confounding (U)", "Shared Environment (C)", "Residual (epsilon)"
-    ),
-    Variance = c(
-      var(offspring_snps %*% beta_os_to_oe_exp),
-      var(father_final$snps %*% beta_fs_to_oe_exp),
-      var(mother_final$snps %*% beta_ms_to_oe_exp),
-      var(father_final$confound_exp),
-      var(correlation_exp_final),
-      sigma_lon_sq # 使用理论值，因经验值不易直接获得
-    )
-  )
-  var_x_components$Proportion <- var_x_components$Variance / var_x_total
-
-  # --- 结局Y的方差分解 ---
-  var_y_total <- var(offspring_outcome)
-  var_y_components <- tibble(
-    Variable = "Outcome",
-    Component = c(
-      "Causal Effect of X", "Offspring SNPs (Pleiotropy)", "Father SNPs (Pleiotropy)", "Mother SNPs (Pleiotropy)",
-      "Confounding (U)", "Shared Environment (C)", "Residual (psi)"
-    ),
-    Variance = c(
-      var(beta_exp_to_out * offspring_expose),
-      var(offspring_snps %*% beta_os_to_oe_out),
-      var(father_final$snps %*% beta_fs_to_oe_out),
-      var(mother_final$snps %*% beta_ms_to_oe_out),
-      var(father_final$confound_out),
-      var(correlation_out_final),
-      sigma_psi_sq # 使用理论值
-    )
-  )
-  var_y_components$Proportion <- var_y_components$Variance / var_y_total
-
-  variance_explained <- rbind(var_x_components, var_y_components)
-
-  # ===================================================================
-  # 7. 最终返回结果
-  # ===================================================================
-  # --- 创建最终的数据集 (修正了之前data.frame的问题) ---
-  final_data <- tibble(
-    father_snps = I(father_final$snps),
-    mother_snps = I(mother_final$snps),
-    offspring_snps = I(offspring_snps),
-    father_expose = father_expose,
-    mother_expose = mother_expose,
-    offspring_expose = offspring_expose,
-    father_outcome = father_outcome,
-    mother_outcome = mother_outcome,
-    offspring_outcome = offspring_outcome
-  )
-
-  return(list(
-    data = final_data,
-    variance_explained = variance_explained
-  ))
-}
-
-generate_mr_trio_data_new <- function(
-# 基本参数
-n = 1000, seed = NULL,
-# --- 暴露(Exposure)的效应系数 ---
-beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-sigma_confounding_exp = 0.1,       # 混杂U的方差
-sigma_correlation_exp = 0.1,       # 共享环境C的方差
-# --- 结局(Outcome)的效应系数 ---
-beta_os_to_oe_out = c(0.1, 0.1),   # 水平多效性
-beta_fs_to_oe_out = c(0.02, 0.1),
-beta_ms_to_oe_out = c(0.02, 0.1),
-sigma_confounding_out = 0.1,       # 混杂U对结局的方差
-sigma_correlation_out = 0.1,       # 共享环境C对结局的方差
-# --- 直接设定的参数 ---
-beta_exp_to_out = 0.4,             # 因果效应
-sigma_lon_sq = 1,                  # 暴露的独立残差方差 (基准)
-sigma_psi_sq = 1,                  # 结局的独立残差方差 (基准)
-# --- 模拟流程控制参数 ---
-assortative_mating_strength = 1000
+generate_mr_trio_data <- function(
+  # 基本参数
+  n = 1000, seed = NULL,
+  # --- 暴露(Exposure)的效应系数 ---
+  beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
+  beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
+  beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
+  sigma_confounding_exp = 0.1, # 混杂U的方差(对Exposure)
+  sigma_correlation_exp = 0.1, # 共享环境C(Exposure)
+  # --- 结局(Outcome)的效应系数 ---
+  beta_os_to_oe_out = c(0.1, 0.1), # 水平多效性(对子代)
+  beta_fs_to_oe_out = c(0.02, 0.1),
+  beta_ms_to_oe_out = c(0.02, 0.1),
+  sigma_confounding_out = 0.1, # 混杂U(对Outcome)
+  sigma_correlation_out = 0.1, # 共享环境C(Outcome)
+  # --- 直接设定的参数 ---
+  beta_exp_to_out = 0.4, # 因果效应
+  sigma_lon_sq = 1, # 暴露的独立残差方差
+  sigma_psi_sq = 1, # 结局的独立残差方差
+  # --- 模拟流程控制参数（老参数，沿用） ---
+  assortative_mating_strength = 1000,
+  # ===== 新增：是否启用跨性状 & 方向 =====
+  am_cross_trait = FALSE,
+  am_cross_direction = c("Fexp_Mout", "Fout_Mexp")[1]
 ) {
-  # ===================================================================
-  # 1. 初始化和内置辅助函数
-  # ===================================================================
   set.seed(seed)
   n_snps <- length(beta_os_to_oe_exp)
   beta_zero_vector <- rep(0, n_snps)
+
+  .z <- function(x) {
+    s <- stats::sd(x)
+    if (is.na(s) || s == 0) rep(0, length(x)) else as.numeric(scale(x))
+  }
 
   generate_snp_hwe_matrix <- function(n_samples, n_snps) {
     mafs_per_snp <- runif(n_snps, min = 0.1, max = 0.5)
@@ -309,409 +59,217 @@ assortative_mating_strength = 1000
       snps_f %*% beta_f +
       snps_m %*% beta_m
     residual_effect <- rnorm(nrow(snps), mean = 0, sd = sqrt(residual_var))
-    as.vector(causal_term +
-                genetic_effect +
-                confounder +
-                residual_effect)
+    as.vector(causal_term + genetic_effect + confounder + residual_effect)
   }
 
-  # 噪声强度（越大越接近完美同质婚配；<=0 近似随机）
+  # 噪声强度（越大越接近完美同质；<=0 近似随机）。只给女性(配对方)加微噪声以打破完全并列。
   noise_sd <- if (assortative_mating_strength <= 0) 1e6 else 1 / sqrt(assortative_mating_strength)
 
-  # ===================================================================
-  # 2. 生成祖父母代 & 在祖父母层面进行选型婚配
-  # ===================================================================
-  # 生成四组祖父母的 SNP
+  # =========================
+  # 2. 生成祖父母代 & 配对
+  # =========================
   gpf_data <- list(snps = generate_snp_hwe_matrix(n, n_snps)) # 父亲的父亲（爷爷）
   gmf_data <- list(snps = generate_snp_hwe_matrix(n, n_snps)) # 父亲的母亲（奶奶）
   gpm_data <- list(snps = generate_snp_hwe_matrix(n, n_snps)) # 母亲的父亲（外公）
   gmm_data <- list(snps = generate_snp_hwe_matrix(n, n_snps)) # 母亲的母亲（外婆）
 
-  # 为祖父母生成“用于配对的暴露表型”（仅依赖自身）
   zeros <- matrix(0, nrow = n, ncol = n_snps)
-  conf_gpf <- rnorm(n, 0, sqrt(sigma_confounding_exp))
-  conf_gmf <- rnorm(n, 0, sqrt(sigma_confounding_exp))
-  conf_gpm <- rnorm(n, 0, sqrt(sigma_confounding_exp))
-  conf_gmm <- rnorm(n, 0, sqrt(sigma_confounding_exp))
 
-  gpf_exp <- generate_phenotype(gpf_data$snps, zeros, zeros,
-                                beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
-                                conf_gpf, sigma_lon_sq)
-  gmf_exp <- generate_phenotype(gmf_data$snps, zeros, zeros,
-                                beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
-                                conf_gmf, sigma_lon_sq)
+  # 祖辈层：各自的U(对E与对Y分开)
+  conf_gpf_E <- rnorm(n, 0, sqrt(sigma_confounding_exp))
+  conf_gmf_E <- rnorm(n, 0, sqrt(sigma_confounding_exp))
+  conf_gpm_E <- rnorm(n, 0, sqrt(sigma_confounding_exp))
+  conf_gmm_E <- rnorm(n, 0, sqrt(sigma_confounding_exp))
 
-  gpm_exp <- generate_phenotype(gpm_data$snps, zeros, zeros,
-                                beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
-                                conf_gpm, sigma_lon_sq)
-  gmm_exp <- generate_phenotype(gmm_data$snps, zeros, zeros,
-                                beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
-                                conf_gmm, sigma_lon_sq)
 
-  # --- 父系祖辈（爷爷-奶奶）同质婚配 ---
-  idx_gpf <- order(as.numeric(scale(gpf_exp)))
-  idx_gmf <- order(as.numeric(scale(gmf_exp)) + rnorm(n, 0, noise_sd))
+  # 祖辈层：暴露
+  gpf_exp <- generate_phenotype(
+    gpf_data$snps, zeros, zeros,
+    beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
+    conf_gpf_E, sigma_lon_sq
+  )
+  gmf_exp <- generate_phenotype(
+    gmf_data$snps, zeros, zeros,
+    beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
+    conf_gmf_E, sigma_lon_sq
+  )
+  gpm_exp <- generate_phenotype(
+    gpm_data$snps, zeros, zeros,
+    beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
+    conf_gpm_E, sigma_lon_sq
+  )
+  gmm_exp <- generate_phenotype(
+    gmm_data$snps, zeros, zeros,
+    beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
+    conf_gmm_E, sigma_lon_sq
+  )
+
+  # 祖辈层：结局（无共享环境；用于配对指标）
+  gpf_out0 <- generate_phenotype(gpf_data$snps, zeros, zeros,
+    beta_os_to_oe_out, beta_zero_vector, beta_zero_vector,
+    conf_gpf_E, sigma_psi_sq,
+    causal_term = beta_exp_to_out * gpf_exp
+  )
+  gmf_out0 <- generate_phenotype(gmf_data$snps, zeros, zeros,
+    beta_os_to_oe_out, beta_zero_vector, beta_zero_vector,
+    conf_gmf_E, sigma_psi_sq,
+    causal_term = beta_exp_to_out * gmf_exp
+  )
+  gpm_out0 <- generate_phenotype(gpm_data$snps, zeros, zeros,
+    beta_os_to_oe_out, beta_zero_vector, beta_zero_vector,
+    conf_gpm_E, sigma_psi_sq,
+    causal_term = beta_exp_to_out * gpm_exp
+  )
+  gmm_out0 <- generate_phenotype(gmm_data$snps, zeros, zeros,
+    beta_os_to_oe_out, beta_zero_vector, beta_zero_vector,
+    conf_gmm_E, sigma_psi_sq,
+    causal_term = beta_exp_to_out * gmm_exp
+  )
+
+  # --- 父系祖辈（爷爷-奶奶）配对 ---
+  if (!am_cross_trait) {
+    idx_gpf <- order(.z(gpf_exp))
+    idx_gmf <- order(.z(gmf_exp) + rnorm(n, 0, noise_sd))
+  } else if (identical(am_cross_direction, "Fexp_Mout")) {
+    idx_gpf <- order(.z(gpf_exp))
+    idx_gmf <- order(.z(gmf_out0) + rnorm(n, 0, noise_sd))
+  } else if (identical(am_cross_direction, "Fout_Mexp")) {
+    idx_gpf <- order(.z(gpf_out0))
+    idx_gmf <- order(.z(gmf_exp) + rnorm(n, 0, noise_sd))
+  } else {
+    stop("Unknown am_cross_direction: ", am_cross_direction)
+  }
 
   paired_gmf_index <- integer(n)
   paired_gmf_index[idx_gpf] <- idx_gmf
-
   gmf_data$snps <- gmf_data$snps[paired_gmf_index, , drop = FALSE]
   gmf_exp <- gmf_exp[paired_gmf_index]
-  conf_gmf <- conf_gmf[paired_gmf_index]
+  gmf_out0 <- gmf_out0[paired_gmf_index]
+  conf_gmf_E <- conf_gmf_E[paired_gmf_index]
 
-  # --- 母系祖辈（外公-外婆）同质婚配 ---
-  idx_gpm <- order(as.numeric(scale(gpm_exp)))
-  idx_gmm <- order(as.numeric(scale(gmm_exp)) + rnorm(n, 0, noise_sd))
+
+  # --- 母系祖辈（外公-外婆）配对 ---
+  if (!am_cross_trait) {
+    idx_gpm <- order(.z(gpm_exp))
+    idx_gmm <- order(.z(gmm_exp) + rnorm(n, 0, noise_sd))
+  } else if (identical(am_cross_direction, "Fexp_Mout")) {
+    idx_gpm <- order(.z(gpm_exp))
+    idx_gmm <- order(.z(gmm_out0) + rnorm(n, 0, noise_sd))
+  } else { # "Fout_Mexp"
+    idx_gpm <- order(.z(gpm_out0))
+    idx_gmm <- order(.z(gmm_exp) + rnorm(n, 0, noise_sd))
+  }
 
   paired_gmm_index <- integer(n)
   paired_gmm_index[idx_gpm] <- idx_gmm
-
   gmm_data$snps <- gmm_data$snps[paired_gmm_index, , drop = FALSE]
   gmm_exp <- gmm_exp[paired_gmm_index]
-  conf_gmm <- conf_gmm[paired_gmm_index]
+  gmm_out0 <- gmm_out0[paired_gmm_index]
+  conf_gmm_E <- conf_gmm_E[paired_gmm_index]
 
-  # ===================================================================
-  # 3. 父母代（由已配对的祖父母“生”出来）
-  # ===================================================================
+
+  # =========================
+  # 3. 父母代（由祖父母生）
+  # =========================
   confounding_exp_o <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
   confounding_exp_f <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
   confounding_exp_m <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
 
-  f_data <- list(snps = get_transmitted_allele(gpf_data$snps) + get_transmitted_allele(gmf_data$snps))
-  m_data <- list(snps = get_transmitted_allele(gpm_data$snps) + get_transmitted_allele(gmm_data$snps))
+  f_data <- list(snps = get_transmitted_allele(gpf_data$snps) +
+    get_transmitted_allele(gmf_data$snps))
+  m_data <- list(snps = get_transmitted_allele(gpm_data$snps) +
+    get_transmitted_allele(gmm_data$snps))
 
-  # 父母暴露（用于父母层面的二次配对）
-  f_data$expose <- generate_phenotype(f_data$snps, gpf_data$snps, gmf_data$snps,
-                                      beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp,
-                                      confounding_exp_f, sigma_lon_sq)
-  m_data$expose <- generate_phenotype(m_data$snps, gpm_data$snps, gmm_data$snps,
-                                      beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp,
-                                      confounding_exp_m, sigma_lon_sq)
+  # 父母暴露
+  f_data$expose <- generate_phenotype(
+    f_data$snps, gpf_data$snps, gmf_data$snps,
+    beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp,
+    confounding_exp_f, sigma_lon_sq
+  )
+  m_data$expose <- generate_phenotype(
+    m_data$snps, gpm_data$snps, gmm_data$snps,
+    beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp,
+    confounding_exp_m, sigma_lon_sq
+  )
 
-  # ===================================================================
-  # 3.5 父母层面的同质婚配（与你之前版本一致）
-  # ===================================================================
-  f_exp_z <- as.numeric(scale(f_data$expose))
-  m_exp_z <- as.numeric(scale(m_data$expose))
+  # 父母结局(无家庭共享环境；用于配对指标)
+  f_data$outcome0 <- generate_phenotype(
+    f_data$snps, gpf_data$snps, gmf_data$snps,
+    beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
+    confounding_exp_f, sigma_psi_sq,
+    causal_term = beta_exp_to_out * f_data$expose
+  )
+  m_data$outcome0 <- generate_phenotype(
+    m_data$snps, gpm_data$snps, gmm_data$snps,
+    beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
+    confounding_exp_m, sigma_psi_sq,
+    causal_term = beta_exp_to_out * m_data$expose
+  )
 
-  idx_f <- order(f_exp_z)
-  idx_m <- order(m_exp_z + rnorm(n, mean = 0, sd = noise_sd))
+  # =========================
+  # 3.5 父母层配对
+  # =========================
+  if (!am_cross_trait) {
+    idx_f <- order(.z(f_data$expose))
+    idx_m <- order(.z(m_data$expose) + rnorm(n, mean = 0, sd = noise_sd))
+  } else if (identical(am_cross_direction, "Fexp_Mout")) {
+    idx_f <- order(.z(f_data$expose))
+    idx_m <- order(.z(m_data$outcome0) + rnorm(n, mean = 0, sd = noise_sd))
+  } else if (identical(am_cross_direction, "Fout_Mexp")) {
+    idx_f <- order(.z(f_data$outcome0))
+    idx_m <- order(.z(m_data$expose) + rnorm(n, mean = 0, sd = noise_sd))
+  } else {
+    stop("Unknown am_cross_direction: ", am_cross_direction)
+  }
 
   paired_m_index <- integer(n)
   paired_m_index[idx_f] <- idx_m
 
-  m_data$snps <- m_data$snps[paired_m_index, , drop = FALSE]
-  m_data$expose <- m_data$expose[paired_m_index]
-  confounding_exp_m <- confounding_exp_m[paired_m_index]
-  gpm_data$snps <- gpm_data$snps[paired_m_index, , drop = FALSE]
-  gmm_data$snps <- gmm_data$snps[paired_m_index, , drop = FALSE]
-
-  # ===================================================================
-  # 4. 形成子代
-  # ===================================================================
-  offspring_snps <- get_transmitted_allele(f_data$snps) + get_transmitted_allele(m_data$snps)
-
-  # 家庭共享环境（在配对完成后生成）
-  correlation_exp_final <- rnorm(n, 0, sd = sqrt(sigma_correlation_exp))
-  correlation_out_final <- rnorm(n, 0, sd = sqrt(sigma_correlation_out))
-
-  # ===================================================================
-  # 5. 生成最终的暴露和结局
-  # ===================================================================
-  offspring_expose_no_corr <- generate_phenotype(offspring_snps, f_data$snps, m_data$snps,
-                                                 beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp,
-                                                 confounding_exp_o, sigma_lon_sq)
-  offspring_expose <- offspring_expose_no_corr + correlation_exp_final
-
-  father_expose <- f_data$expose + correlation_exp_final
-  mother_expose <- m_data$expose + correlation_exp_final
-
-  offspring_outcome_no_corr <- generate_phenotype(offspring_snps, f_data$snps, m_data$snps,
-                                                  beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
-                                                  confounding_exp_o, sigma_psi_sq,
-                                                  causal_term = beta_exp_to_out * offspring_expose)
-  offspring_outcome <- offspring_outcome_no_corr + correlation_out_final
-
-  father_outcome <- generate_phenotype(f_data$snps, gpf_data$snps, gmf_data$snps,
-                                       beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
-                                       confounding_exp_f, sigma_psi_sq,
-                                       causal_term = beta_exp_to_out * father_expose) + correlation_out_final
-  mother_outcome <- generate_phenotype(m_data$snps, gpm_data$snps, gmm_data$snps,
-                                       beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
-                                       confounding_exp_m, sigma_psi_sq,
-                                       causal_term = beta_exp_to_out * mother_expose) + correlation_out_final
-
-  # ===================================================================
-  # 6. 返回
-  # ===================================================================
-  final_data <- tibble::tibble(
-    father_snps = I(f_data$snps),
-    mother_snps = I(m_data$snps),
-    offspring_snps = I(offspring_snps),
-    father_expose = father_expose,
-    mother_expose = mother_expose,
-    offspring_expose = offspring_expose,
-    father_outcome = father_outcome,
-    mother_outcome = mother_outcome,
-    offspring_outcome = offspring_outcome
-  )
-
-  list(data = final_data)
-}
-
-generate_mr_trio_data <- function(
-# 基本参数
-n = 1000, seed = NULL,
-# --- 暴露(Exposure)的效应系数 ---
-beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-sigma_confounding_exp = 0.1,       # 混杂U的方差
-sigma_correlation_exp = 0.1,       # 共享环境C的方差
-# --- 结局(Outcome)的效应系数 ---
-beta_os_to_oe_out = c(0.1, 0.1),   # 水平多效性
-beta_fs_to_oe_out = c(0.02, 0.1),
-beta_ms_to_oe_out = c(0.02, 0.1),
-sigma_confounding_out = 0.1,       # 混杂U对结局的方差
-sigma_correlation_out = 0.1,       # 共享环境C对结局的方差
-# --- 直接设定的参数 ---
-beta_exp_to_out = 0.4,             # 因果效应
-sigma_lon_sq = 1,                  # 暴露的独立残差方差 (基准)
-sigma_psi_sq = 1,                  # 结局的独立残差方差 (基准)
-# --- 模拟流程控制参数（老参数，沿用） ---
-assortative_mating_strength = 1000,
-# ===== 新增：是否启用跨性状 & 方向（最小侵入式改动） =====
-am_cross_trait = TRUE,
-am_cross_direction = c("Fexp_Mout", "Fout_Mexp")[1]
-) {
-  # ===================================================================
-  # 1. 初始化和内置辅助函数
-  # ===================================================================
-  set.seed(seed)
-  n_snps <- length(beta_os_to_oe_exp)
-  beta_zero_vector <- rep(0, n_snps)
-  .z <- function(x) { s <- stats::sd(x); if (is.na(s) || s == 0) rep(0, length(x)) else as.numeric(scale(x)) }
-
-  generate_snp_hwe_matrix <- function(n_samples, n_snps) {
-    mafs_per_snp <- runif(n_snps, min = 0.1, max = 0.5)
-    prob_vector <- rep(mafs_per_snp, each = n_samples)
-    genotypes <- rbinom(n_samples * n_snps, size = 2, prob = prob_vector)
-    matrix(genotypes, nrow = n_samples, ncol = n_snps)
-  }
-
-  get_transmitted_allele <- function(parent_snps) {
-    transmitted_alleles <- parent_snps / 2
-    het_positions <- which(parent_snps == 1)
-    if (length(het_positions) > 0) {
-      transmitted_alleles[het_positions] <- rbinom(length(het_positions), 1, 0.5)
-    }
-    transmitted_alleles
-  }
-
-  generate_phenotype <- function(snps, snps_f, snps_m,
-                                 beta_o, beta_f, beta_m,
-                                 confounder, residual_var,
-                                 causal_term = 0) {
-    genetic_effect <- snps %*% beta_o +
-      snps_f %*% beta_f +
-      snps_m %*% beta_m
-    residual_effect <- rnorm(nrow(snps), mean = 0, sd = sqrt(residual_var))
-    as.vector(causal_term +
-                genetic_effect +
-                confounder +
-                residual_effect)
-  }
-
-  # 噪声强度（越大越接近完美同质；<=0 近似随机）。保持与旧逻辑一致：只给母方加微噪声
-  noise_sd <- if (assortative_mating_strength <= 0) 1e6 else 1 / sqrt(assortative_mating_strength)
-
-  # ===================================================================
-  # 2. 生成祖父母代 & 祖父母层配对（已支持跨性状）
-  # ===================================================================
-  # 生成四组祖父母的 SNP
-  gpf_data <- list(snps = generate_snp_hwe_matrix(n, n_snps)) # 父亲的父亲（爷爷）
-  gmf_data <- list(snps = generate_snp_hwe_matrix(n, n_snps)) # 父亲的母亲（奶奶）
-  gpm_data <- list(snps = generate_snp_hwe_matrix(n, n_snps)) # 母亲的父亲（外公）
-  gmm_data <- list(snps = generate_snp_hwe_matrix(n, n_snps)) # 母亲的母亲（外婆）
-
-  # 祖辈层：暴露（仅依赖自身 SNP）
-  zeros <- matrix(0, nrow = n, ncol = n_snps)
-  conf_gpf <- rnorm(n, 0, sqrt(sigma_confounding_exp))
-  conf_gmf <- rnorm(n, 0, sqrt(sigma_confounding_exp))
-  conf_gpm <- rnorm(n, 0, sqrt(sigma_confounding_exp))
-  conf_gmm <- rnorm(n, 0, sqrt(sigma_confounding_exp))
-
-  gpf_exp <- generate_phenotype(gpf_data$snps, zeros, zeros,
-                                beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
-                                conf_gpf, sigma_lon_sq)
-  gmf_exp <- generate_phenotype(gmf_data$snps, zeros, zeros,
-                                beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
-                                conf_gmf, sigma_lon_sq)
-  gpm_exp <- generate_phenotype(gpm_data$snps, zeros, zeros,
-                                beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
-                                conf_gpm, sigma_lon_sq)
-  gmm_exp <- generate_phenotype(gmm_data$snps, zeros, zeros,
-                                beta_os_to_oe_exp, beta_zero_vector, beta_zero_vector,
-                                conf_gmm, sigma_lon_sq)
-
-  # 祖辈层：proto outcome（不含共享环境，残差=0；为跨性状配对提供“结局秩”）
-  # 这里复用各自的 conf_*，让 U 同时作用于 E & Y（与你父母层做法保持一致）
-  gpf_out_proto <- generate_phenotype(gpf_data$snps, zeros, zeros,
-                                      beta_os_to_oe_out, beta_zero_vector, beta_zero_vector,
-                                      conf_gpf, residual_var = 0,
-                                      causal_term = beta_exp_to_out * gpf_exp)
-  gmf_out_proto <- generate_phenotype(gmf_data$snps, zeros, zeros,
-                                      beta_os_to_oe_out, beta_zero_vector, beta_zero_vector,
-                                      conf_gmf, residual_var = 0,
-                                      causal_term = beta_exp_to_out * gmf_exp)
-  gpm_out_proto <- generate_phenotype(gpm_data$snps, zeros, zeros,
-                                      beta_os_to_oe_out, beta_zero_vector, beta_zero_vector,
-                                      conf_gpm, residual_var = 0,
-                                      causal_term = beta_exp_to_out * gpm_exp)
-  gmm_out_proto <- generate_phenotype(gmm_data$snps, zeros, zeros,
-                                      beta_os_to_oe_out, beta_zero_vector, beta_zero_vector,
-                                      conf_gmm, residual_var = 0,
-                                      causal_term = beta_exp_to_out * gmm_exp)
-
-  # --- 父系祖辈（爷爷-奶奶）配对 ---
-  if (!am_cross_trait) {
-    # 旧逻辑：暴露↔暴露
-    idx_gpf <- order(.z(gpf_exp))
-    idx_gmf <- order(.z(gmf_exp) + rnorm(n, 0, noise_sd))
-  } else {
-    am_cross_direction <- match.arg(am_cross_direction)
-    if (am_cross_direction == "Fexp_Mout") {
-      idx_gpf <- order(.z(gpf_exp))
-      idx_gmf <- order(.z(gmf_out_proto) + rnorm(n, 0, noise_sd))
-    } else { # "Fout_Mexp"
-      idx_gpf <- order(.z(gpf_out_proto) + rnorm(n, mean = 0, sd = noise_sd))
-      idx_gmf <- order(.z(gmf_exp) + rnorm(n, 0, noise_sd))
-    }
-  }
-  paired_gmf_index <- integer(n); paired_gmf_index[idx_gpf] <- idx_gmf
-  gmf_data$snps <- gmf_data$snps[paired_gmf_index, , drop = FALSE]
-  gmf_exp <- gmf_exp[paired_gmf_index]
-  conf_gmf <- conf_gmf[paired_gmf_index]
-  # （proto可不保留；若调试需要，可一并重排）
-  # gmf_out_proto <- gmf_out_proto[paired_gmf_index]
-
-  # --- 母系祖辈（外公-外婆）配对 ---
-  if (!am_cross_trait) {
-    # 旧逻辑：暴露↔暴露
-    idx_gpm <- order(.z(gpm_exp))
-    idx_gmm <- order(.z(gmm_exp) + rnorm(n, 0, noise_sd))
-  } else {
-    if (am_cross_direction == "Fexp_Mout") {
-      idx_gpm <- order(.z(gpm_exp))
-      idx_gmm <- order(.z(gmm_out_proto) + rnorm(n, 0, noise_sd))
-    } else { # "Fout_Mexp"
-      idx_gpm <- order(.z(gpm_out_proto) + rnorm(n, mean = 0, sd = noise_sd))
-      idx_gmm <- order(.z(gmm_exp) + rnorm(n, 0, noise_sd))
-    }
-  }
-  paired_gmm_index <- integer(n); paired_gmm_index[idx_gpm] <- idx_gmm
-  gmm_data$snps <- gmm_data$snps[paired_gmm_index, , drop = FALSE]
-  gmm_exp <- gmm_exp[paired_gmm_index]
-  conf_gmm <- conf_gmm[paired_gmm_index]
-  # gmm_out_proto <- gmm_out_proto[paired_gmm_index]
-
-  # ===================================================================
-  # 3. 父母代（由已配对的祖父母“生”出来）
-  # ===================================================================
-  confounding_exp_o <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
-  confounding_exp_f <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
-  confounding_exp_m <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
-
-  f_data <- list(snps = get_transmitted_allele(gpf_data$snps) + get_transmitted_allele(gmf_data$snps))
-  m_data <- list(snps = get_transmitted_allele(gpm_data$snps) + get_transmitted_allele(gmm_data$snps))
-
-  # 父母暴露（用于父母层面的配对/或作为因果项）
-  f_data$expose <- generate_phenotype(f_data$snps, gpf_data$snps, gmf_data$snps,
-                                      beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp,
-                                      confounding_exp_f, sigma_lon_sq)
-  m_data$expose <- generate_phenotype(m_data$snps, gpm_data$snps, gmm_data$snps,
-                                      beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp,
-                                      confounding_exp_m, sigma_lon_sq)
-
-  # ===================================================================
-  # 3.5 父母层配对（已支持跨性状）
-  # ===================================================================
-  if (!am_cross_trait) {
-    # ---- 同质（暴露↔暴露）：与你旧代码完全一致 ----
-    f_exp_z <- .z(f_data$expose)
-    m_exp_z <- .z(m_data$expose)
-    idx_f <- order(f_exp_z)
-    idx_m <- order(m_exp_z + rnorm(n, mean = 0, sd = noise_sd))
-    paired_m_index <- integer(n); paired_m_index[idx_f] <- idx_m
-  } else {
-    # “proto outcome”（不含共享环境；残差=0）
-    f_out_proto <- generate_phenotype(f_data$snps, gpf_data$snps, gmf_data$snps,
-                                      beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
-                                      confounding_exp_f, residual_var = 0,
-                                      causal_term = beta_exp_to_out * f_data$expose)
-    m_out_proto <- generate_phenotype(m_data$snps, gpm_data$snps, gmm_data$snps,
-                                      beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
-                                      confounding_exp_m, residual_var = 0,
-                                      causal_term = beta_exp_to_out * m_data$expose)
-
-    am_cross_direction <- match.arg(am_cross_direction)
-    if (am_cross_direction == "Fexp_Mout") {
-      f_rank <- .z(f_data$expose)
-      m_rank <- .z(m_out_proto) + rnorm(n, mean = 0, sd = noise_sd)   # 仅母方加微噪声（与旧逻辑一致）
-    } else { # "Fout_Mexp"
-      f_rank <- .z(f_out_proto) + rnorm(n, mean = 0, sd = noise_sd)
-      m_rank <- .z(m_data$expose) + rnorm(n, mean = 0, sd = noise_sd)
-    }
-    idx_f <- order(f_rank)
-    idx_m <- order(m_rank)
-    paired_m_index <- integer(n); paired_m_index[idx_f] <- idx_m
-  }
 
   # 应用父母配对置换到母系及其祖辈
   m_data$snps <- m_data$snps[paired_m_index, , drop = FALSE]
   m_data$expose <- m_data$expose[paired_m_index]
+  m_data$outcome0 <- m_data$outcome0[paired_m_index]
   confounding_exp_m <- confounding_exp_m[paired_m_index]
   gpm_data$snps <- gpm_data$snps[paired_m_index, , drop = FALSE]
   gmm_data$snps <- gmm_data$snps[paired_m_index, , drop = FALSE]
 
-  # ===================================================================
+  # =========================
   # 4. 形成子代
-  # ===================================================================
-  offspring_snps <- get_transmitted_allele(f_data$snps) + get_transmitted_allele(m_data$snps)
+  # =========================
+  offspring_snps <- get_transmitted_allele(f_data$snps) +
+    get_transmitted_allele(m_data$snps)
 
-  # 家庭共享环境（在配对完成后生成）
+  # 家庭共享环境（配对完成后生成）
   correlation_exp_final <- rnorm(n, 0, sd = sqrt(sigma_correlation_exp))
   correlation_out_final <- rnorm(n, 0, sd = sqrt(sigma_correlation_out))
 
-  # ===================================================================
+  # =========================
   # 5. 生成最终的暴露和结局
-  # ===================================================================
-  offspring_expose_no_corr <- generate_phenotype(offspring_snps, f_data$snps, m_data$snps,
-                                                 beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp,
-                                                 confounding_exp_o, sigma_lon_sq)
+  # =========================
+  offspring_expose_no_corr <- generate_phenotype(
+    offspring_snps, f_data$snps, m_data$snps,
+    beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp,
+    confounding_exp_o, sigma_lon_sq
+  )
   offspring_expose <- offspring_expose_no_corr + correlation_exp_final
 
   father_expose <- f_data$expose + correlation_exp_final
   mother_expose <- m_data$expose + correlation_exp_final
 
-  offspring_outcome_no_corr <- generate_phenotype(offspring_snps, f_data$snps, m_data$snps,
-                                                  beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
-                                                  confounding_exp_o, sigma_psi_sq,
-                                                  causal_term = beta_exp_to_out * offspring_expose)
+  offspring_outcome_no_corr <- generate_phenotype(
+    offspring_snps, f_data$snps, m_data$snps,
+    beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
+    confounding_exp_o, sigma_psi_sq,
+    causal_term = beta_exp_to_out * offspring_expose
+  )
   offspring_outcome <- offspring_outcome_no_corr + correlation_out_final
 
-  father_outcome <- generate_phenotype(f_data$snps, gpf_data$snps, gmf_data$snps,
-                                       beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
-                                       confounding_exp_f, sigma_psi_sq,
-                                       causal_term = beta_exp_to_out * father_expose) + correlation_out_final
-  mother_outcome <- generate_phenotype(m_data$snps, gpm_data$snps, gmm_data$snps,
-                                       beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out,
-                                       confounding_exp_m, sigma_psi_sq,
-                                       causal_term = beta_exp_to_out * mother_expose) + correlation_out_final
+  father_outcome <- f_data$outcome0 + correlation_out_final
 
-  # ===================================================================
+  mother_outcome <- m_data$outcome0 + correlation_out_final
+
   # 6. 返回
-  # ===================================================================
   final_data <- tibble::tibble(
     father_snps = I(f_data$snps),
     mother_snps = I(m_data$snps),
@@ -721,207 +279,49 @@ am_cross_direction = c("Fexp_Mout", "Fout_Mexp")[1]
     offspring_expose = offspring_expose,
     father_outcome = father_outcome,
     mother_outcome = mother_outcome,
-    offspring_outcome = offspring_outcome
+    offspring_outcome = offspring_outcome,
+    # ==== 新增：用于配对的“原始指标”（无家庭共享环境噪声） ====
+    father_expose_raw = f_data$expose, # 配对时父侧用到的暴露
+    mother_outcome0 = m_data$outcome0, # 配对时母侧用到的结局
+    father_outcome0 = f_data$outcome0, # 若用 Fout_Mexp 方向会用到
+    mother_expose_raw = m_data$expose # 若用 Fout_Mexp 方向会用到
   )
 
   list(data = final_data)
 }
 
-generate_mr_trio_data_am <- function(
-# 基本参数
-n = 1000, seed = NULL,
-# --- 暴露(Exposure)的效应系数 ---
-beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-sigma_confounding_exp = 0.1, # 混杂U的方差
-sigma_correlation_exp = 0.1, # 共享环境C的方差
-# --- 结局(Outcome)的效应系数 ---
-beta_os_to_oe_out = c(0.1, 0.1), # 水平多效性
-beta_fs_to_oe_out = c(0.02, 0.1),
-beta_ms_to_oe_out = c(0.02, 0.1),
-sigma_confounding_out = 0.1, # 混杂U对结局的方差
-sigma_correlation_out = 0.1, # 共享环境C对结局的方差
-# --- 直接设定的参数 ---
-beta_exp_to_out = 0.4, # 因果效应
-sigma_lon_sq = 1, # 暴露的独立残差方差 (基准)
-sigma_psi_sq = 1, # 结局的独立残差方差 (基准)
-# --- 模拟流程控制参数 ---
-assortative_mating_strength = 1000) {
-  # ===================================================================
-  # 1. 初始化和内置辅助函数
-  # ===================================================================
-  set.seed(seed)
-  n_snps <- length(beta_os_to_oe_exp)
-  beta_zero_vector <- rep(0, n_snps) # 用于无父代效应的场景
-
-  # --- 内置函数 1: 生成SNP矩阵 (修正了之前缺失的问题) ---
-  generate_snp_hwe_matrix <- function(n_samples, n_snps) {
-    # 1. 为每一个SNP生成一个在[0.1, 0.5]区间内均匀分布的随机MAF
-    #    这将创建一个长度为 n_snps 的向量，每个元素都是一个独立的MAF值
-    mafs_per_snp <- runif(n_snps, min = 0.1, max = 0.5)
-
-    # 2. 为rbinom()函数准备概率向量
-    #    rbinom需要一个长度为 n_samples * n_snps 的概率向量。
-    #    我们使用rep()函数，将每个SNP的MAF重复n_samples次，
-    #    这样可以确保同一列（同一个SNP）的所有样本都使用相同的MAF进行抽样。
-    prob_vector <- rep(mafs_per_snp, each = n_samples)
-
-    # 3. 使用二项分布生成基因型数据
-    #    size=2 代表每个位点有两个等位基因
-    genotypes <- rbinom(n_samples * n_snps, size = 2, prob = prob_vector)
-
-    # 4. 将生成的向量重塑为矩阵
-    matrix(genotypes, nrow = n_samples, ncol = n_snps)
-  }
-
-  # --- 内置函数 2: 模拟减数分裂传递等位基因 ---
-  get_transmitted_allele <- function(parent_snps) {
-    transmitted_alleles <- parent_snps / 2
-    het_positions <- which(parent_snps == 1)
-    if (length(het_positions) > 0) {
-      transmitted_alleles[het_positions] <- rbinom(length(het_positions), 1, 0.5)
-    }
-    return(transmitted_alleles)
-  }
-
-  # --- 内置函数 3: 生成表型 (暴露/结局) ---
-  generate_phenotype <- function(snps, snps_f, snps_m,
-                                 beta_o, beta_f, beta_m,
-                                 confounder, residual_var,
-                                 causal_term = 0) {
-    genetic_effect <- snps %*% beta_o +
-      snps_f %*% beta_f +
-      snps_m %*% beta_m
-    residual_effect <- rnorm(nrow(snps), mean = 0, sd = sqrt(residual_var))
-
-    phenotype <- causal_term +
-      genetic_effect +
-      confounder +
-      residual_effect
-    return(as.vector(phenotype))
-  }
-
-  # ===================================================================
-  # 2. 生成初始人群和混杂因素
-  # ===================================================================
-  # 生成n个个体的稳定混杂因素U (会被代际传递和选型婚配影响)
-  confounding_exp_o <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
-  confounding_exp_f <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
-  confounding_exp_m <- rnorm(n, 0, sd = sqrt(sigma_confounding_exp))
-
-  # --- 祖父母代 ---
-  gpf_data <- list(
-    snps = generate_snp_hwe_matrix(n, n_snps)
-  )
-  gmf_data <- list(
-    snps = generate_snp_hwe_matrix(n, n_snps)
-  )
-  gpm_data <- list(
-    snps = generate_snp_hwe_matrix(n, n_snps)
-  )
-  gmm_data <- list(
-    snps = generate_snp_hwe_matrix(n, n_snps)
-  )
-
-
-  # ===================================================================
-  # 3. 第一轮选型婚配 (祖父母 -> 父母)
-  # ===================================================================
-
-  # --- 父母代 ---
-  # 父母继承了祖父母的基因和混杂U (经过了洗牌)
-  f_data <- list(
-    snps = get_transmitted_allele(gpf_data$snps) + get_transmitted_allele(gmf_data$snps)
-  )
-  m_data <- list(
-    snps = get_transmitted_allele(gpm_data$snps) + get_transmitted_allele(gmm_data$snps)
-  )
-
-  # 为父母生成暴露 (用于他们之间的婚配排序)
-  f_data$expose <- generate_phenotype(f_data$snps, gpf_data$snps, gmf_data$snps, beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp, confounding_exp_f, sigma_lon_sq)
-  m_data$expose <- generate_phenotype(m_data$snps, gpm_data$snps, gmm_data$snps, beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp, confounding_exp_m, sigma_lon_sq)
-
-  # ===================================================================
-  # 4. 第二轮选型婚配 (父母 -> 子女)
-  # ===================================================================
-
-  # --- 子女代 ---
-  offspring_snps <- get_transmitted_allele(f_data$snps) + get_transmitted_allele(m_data$snps)
-
-  # !!! 逻辑修正: 在父母配对完成后，为新家庭生成共享环境C !!!
-  correlation_exp_final <- rnorm(n, 0, sd = sqrt(sigma_correlation_exp))
-  correlation_out_final <- rnorm(n, 0, sd = sqrt(sigma_correlation_out))
-
-  # ===================================================================
-  # 5. 生成最终的暴露和结局数据
-  # ===================================================================
-  # --- 暴露 ---
-  offspring_expose_no_corr <- generate_phenotype(offspring_snps, f_data$snps, m_data$snps, beta_os_to_oe_exp, beta_fs_to_oe_exp, beta_ms_to_oe_exp, confounding_exp_o, sigma_lon_sq)
-  offspring_expose <- offspring_expose_no_corr + correlation_exp_final
-
-  father_expose <- f_data$expose + correlation_exp_final
-  mother_expose <- m_data$expose + correlation_exp_final
-
-  # --- 结局 ---
-  offspring_outcome_no_corr <- generate_phenotype(offspring_snps, f_data$snps, m_data$snps, beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out, confounding_exp_o, sigma_psi_sq, causal_term = beta_exp_to_out * offspring_expose)
-  offspring_outcome <- offspring_outcome_no_corr + correlation_out_final
-
-  father_outcome <- generate_phenotype(f_data$snps, gpf_data$snps, gmf_data$snps, beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out, confounding_exp_f, sigma_psi_sq, causal_term = beta_exp_to_out * father_expose) + correlation_out_final
-  mother_outcome <- generate_phenotype(m_data$snps, gpm_data$snps, gmm_data$snps, beta_os_to_oe_out, beta_fs_to_oe_out, beta_ms_to_oe_out, confounding_exp_m, sigma_psi_sq, causal_term = beta_exp_to_out * mother_expose) + correlation_out_final
-
-
-  # ===================================================================
-  # 7. 最终返回结果
-  # ===================================================================
-  # --- 创建最终的数据集 (修正了之前data.frame的问题) ---
-  final_data <- tibble(
-    father_snps = f_data$snps,
-    mother_snps = m_data$snps,
-    offspring_snps = I(offspring_snps),
-    father_expose = father_expose,
-    mother_expose = mother_expose,
-    offspring_expose = offspring_expose,
-    father_outcome = father_outcome,
-    mother_outcome = mother_outcome,
-    offspring_outcome = offspring_outcome
-  )
-
-  return(list(
-    data = final_data
-  ))
-}
 
 # %% 系数计算函数
 
 generate_mr_trio_data_matrix_ultra <- function(
-# 基本参数
-n = 1000, seed = NULL,
-# --- 暴露(Exposure)的效应系数 ---
-beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-sigma_confounding_exp = 0.1, # 混杂U的方差
-sigma_correlation_exp = 0.1, # 共享环境C的方差
-# --- 暴露(Exposure)的效应系数（异质性） ---
-h_beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
-h_beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
-h_beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
-# --- 结局(Outcome)的效应系数 ---
-beta_os_to_oe_out = c(0.1, 0.1), # 水平多效性
-beta_fs_to_oe_out = c(0.02, 0.1),
-beta_ms_to_oe_out = c(0.02, 0.1),
-sigma_confounding_out = 0.1, # 混杂U对结局的方差
-sigma_correlation_out = 0.1, # 共享环境C对结局的方差
-# --- 直接设定的参数 ---
-beta_exp_to_out = 0.4, # 因果效应
-sigma_lon_sq = 1, # 暴露的独立残差方差 (基准)
-sigma_psi_sq = 1, # 结局的独立残差方差 (基准)
-# --- 模拟流程控制参数 ---
-assortative_mating_strength = 1000,
-# ===== 新增：是否启用跨性状 & 方向（最小侵入式改动） =====
-am_cross_trait = TRUE,
-am_cross_direction = c("Fexp_Mout", "Fout_Mexp")[1]) {
+  # 基本参数
+  n = 1000, seed = NULL,
+  # --- 暴露(Exposure)的效应系数 ---
+  beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
+  beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
+  beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
+  sigma_confounding_exp = 0.1, # 混杂U的方差
+  sigma_correlation_exp = 0.1, # 共享环境C的方差
+  # --- 暴露(Exposure)的效应系数（异质性） ---
+  h_beta_os_to_oe_exp = c(0.2, 0.2), # 子女自身SNP
+  h_beta_fs_to_oe_exp = c(0.05, 0.05), # 父亲SNP (遗传叠加)
+  h_beta_ms_to_oe_exp = c(0.05, 0.05), # 母亲SNP (遗传叠加)
+  # --- 结局(Outcome)的效应系数 ---
+  beta_os_to_oe_out = c(0.1, 0.1), # 水平多效性
+  beta_fs_to_oe_out = c(0.02, 0.1),
+  beta_ms_to_oe_out = c(0.02, 0.1),
+  sigma_confounding_out = 0.1, # 混杂U对结局的方差
+  sigma_correlation_out = 0.1, # 共享环境C对结局的方差
+  # --- 直接设定的参数 ---
+  beta_exp_to_out = 0.4, # 因果效应
+  sigma_lon_sq = 1, # 暴露的独立残差方差 (基准)
+  sigma_psi_sq = 1, # 结局的独立残差方差 (基准)
+  # --- 模拟流程控制参数 ---
+  assortative_mating_strength = 1000,
+  # ===== 新增：是否启用跨性状 & 方向（最小侵入式改动） =====
+  am_cross_trait = FALSE,
+  am_cross_direction = c("Fexp_Mout", "Fout_Mexp")[1]
+) {
   # --- 1. 参数长度自动调整 (新增功能) ---
   # 确定目标长度（以 beta_os_to_oe_exp 为基准）
   target_length <- length(beta_os_to_oe_exp)
@@ -1019,12 +419,302 @@ am_cross_direction = c("Fexp_Mout", "Fout_Mexp")[1]) {
 }
 
 if (FALSE) {
-  test_1 <- generate_mr_trio_data_matrix_ultra()
+  n <- 1000
+  seed <- NULL
+  beta_os_to_oe_exp <- c(0.2, 0.2)
+  # 子女自身SNP
+  beta_fs_to_oe_exp <- c(0.05, 0.05)
+  # 父亲SNP (遗传叠加)
+  beta_ms_to_oe_exp <- c(0.05, 0.05)
+  # 母亲SNP (遗传叠加)
+  sigma_confounding_exp <- 0.1
+  # 混杂U的方差
+  sigma_correlation_exp <- 0.1
+  # 共享环境C的方差
+  # --- 结局(Outcome)的效应系数 ---
+  beta_os_to_oe_out <- c(0.1, 0.1)
+  # 水平多效性
+  beta_fs_to_oe_out <- c(0.02, 0.1)
 
-  phase_two_data_analysis_exp <- fgwas_for_data_matrix(test_1$data_exp$data,
-                                                       processing_func = FMR_trio_ols, predicted_outcome = "expose"
-  )
-  phase_two_data_analysis_out <- fgwas_for_data_matrix(test_1$data_out$data,
-                                                       processing_func = FMR_trio_ols, predicted_outcome = "outcome"
+  beta_ms_to_oe_out <- c(0.02, 0.1)
+
+  sigma_confounding_out <- 0.1
+  # 混杂U对结局的方差
+  sigma_correlation_out <- 0.1
+  # 共享环境C对结局的方差
+  # --- 直接设定的参数 ---
+  beta_exp_to_out <- 0.4
+  # 因果效应
+  sigma_lon_sq <- 1
+  # 暴露的独立残差方差 (基准)
+  sigma_psi_sq <- 1
+  # 结局的独立残差方差 (基准)
+  # --- 模拟流程控制参数（老参数，沿用） ---
+  assortative_mating_strength <- 1000
+  # ===== 新增：是否启用跨性状 & 方向（最小侵入式改动） =====
+  am_cross_trait <- FALSE
+  am_cross_direction <- c("Fexp_Mout", "Fout_Mexp")[1]
+}
+
+
+assortative_correlation_curve <- function(
+  S_values = c(1, 2, 5, 10, 20),
+  n = 2000,
+  reps = 10,
+  am_cross_trait = FALSE,
+  am_cross_direction = c("Fexp_Mout", "Fout_Mexp")[1],
+  method = c("pearson", "spearman"),
+  use_pair_metric = FALSE, # ← 新增：是否用“配对用指标”来估相关
+  seed = NULL,
+  verbose = TRUE,
+  # 可选：快速关掉共享环境看看上限
+  sigma_correlation_exp = NULL,
+  sigma_correlation_out = NULL
+) {
+  method <- match.arg(method, c("pearson", "spearman"))
+
+  pick_pair <- function(df, am_cross_trait, am_cross_direction, use_pair_metric) {
+    if (!am_cross_trait) {
+      if (use_pair_metric) {
+        list(x = df$father_expose_raw, y = df$mother_expose_raw, label = "Father E(raw) vs Mother E(raw)")
+      } else {
+        list(x = df$father_expose, y = df$mother_expose, label = "Father E vs Mother E")
+      }
+    } else if (identical(am_cross_direction, "Fexp_Mout")) {
+      if (use_pair_metric) {
+        list(x = df$father_expose_raw, y = df$mother_outcome0, label = "Father E(raw) vs Mother Y(0)")
+      } else {
+        list(x = df$father_expose, y = df$mother_outcome, label = "Father E vs Mother Y")
+      }
+    } else if (identical(am_cross_direction, "Fout_Mexp")) {
+      if (use_pair_metric) {
+        list(x = df$father_outcome0, y = df$mother_expose_raw, label = "Father Y(0) vs Mother E(raw)")
+      } else {
+        list(x = df$father_outcome, y = df$mother_expose, label = "Father Y vs Mother E")
+      }
+    } else {
+      stop("Unknown am_cross_direction: ", am_cross_direction)
+    }
+  }
+
+  fisher_summarize <- function(r_vec) {
+    r_vec <- r_vec[is.finite(r_vec)]
+    if (!length(r_vec)) {
+      return(list(mean_r = NA_real_, sd_r = NA_real_, lwr = NA_real_, upr = NA_real_))
+    }
+    z <- atanh(pmax(pmin(r_vec, 0.999999), -0.999999))
+    mz <- mean(z)
+    sz <- stats::sd(z)
+    z_l <- mz - 1.96 * sz / sqrt(length(z))
+    z_u <- mz + 1.96 * sz / sqrt(length(z))
+    list(mean_r = tanh(mz), sd_r = stats::sd(r_vec), lwr = tanh(z_l), upr = tanh(z_u))
+  }
+
+  if (!is.null(seed)) set.seed(seed)
+  out_list <- vector("list", length(S_values))
+
+  for (i in seq_along(S_values)) {
+    S <- S_values[i]
+    if (verbose) message(sprintf("[S=%s] simulate %d reps ...", S, reps))
+    r_reps <- numeric(reps)
+
+    for (k in seq_len(reps)) {
+      local_seed <- if (is.null(seed)) NULL else (seed + i * 10000 + k)
+
+      sim_call <- list(
+        n = n, seed = local_seed,
+        am_cross_trait = am_cross_trait,
+        am_cross_direction = am_cross_direction,
+        assortative_mating_strength = S
+      )
+      # 可选：覆盖共享环境方差来看“上限”
+      if (!is.null(sigma_correlation_exp)) sim_call$sigma_correlation_exp <- sigma_correlation_exp
+      if (!is.null(sigma_correlation_out)) sim_call$sigma_correlation_out <- sigma_correlation_out
+
+      sim <- do.call(generate_mr_trio_data, sim_call)$data
+
+      pr <- pick_pair(sim, am_cross_trait, am_cross_direction, use_pair_metric)
+      x <- pr$x
+      y <- pr$y
+
+      if (!any(is.finite(x)) || !any(is.finite(y)) ||
+        stats::sd(x, na.rm = TRUE) == 0 || stats::sd(y, na.rm = TRUE) == 0) {
+        r_reps[k] <- NA_real_
+      } else {
+        r_reps[k] <- suppressWarnings(stats::cor(x, y, use = "pairwise.complete.obs", method = method))
+      }
+    }
+
+    fs <- fisher_summarize(r_reps)
+    out_list[[i]] <- data.frame(
+      S = S, method = method,
+      am_cross_trait = am_cross_trait,
+      am_cross_direction = if (am_cross_trait) am_cross_direction else "none",
+      use_pair_metric = use_pair_metric,
+      r_mean = fs$mean_r, r_sd = fs$sd_r, r_lwr = fs$lwr, r_upr = fs$upr,
+      reps = reps, n_per_rep = n, stringsAsFactors = FALSE
+    )
+  }
+
+  result <- do.call(rbind, out_list)
+  rownames(result) <- NULL
+  result
+}
+
+
+plot_assortative_curve <- function(df) {
+  stopifnot(all(c("S", "r_mean", "r_lwr", "r_upr") %in% names(df)))
+  if (!requireNamespace("ggplot2", quietly = TRUE)) {
+    stop("请先安装 ggplot2：install.packages('ggplot2')")
+  }
+  ggplot2::ggplot(df, ggplot2::aes(x = S, y = r_mean)) +
+    ggplot2::geom_ribbon(ggplot2::aes(ymin = r_lwr, ymax = r_upr), alpha = 0.15) +
+    ggplot2::geom_line() +
+    ggplot2::geom_point() +
+    ggplot2::scale_x_continuous(breaks = df$S) +
+    ggplot2::labs(
+      x = "Assortative mating strength (S)",
+      y = sprintf("Partner correlation r (%s)", unique(df$method)),
+      title = "Assortative mating calibration curve",
+      subtitle = sprintf(
+        "am_cross_trait=%s, direction=%s, n=%d, reps=%d",
+        unique(df$am_cross_trait), unique(df$am_cross_direction),
+        unique(df$n_per_rep), unique(df$reps)
+      )
+    ) +
+    ggplot2::theme_minimal(base_size = 13)
+}
+
+# ===== 1) 基础工具函数：总R2与唯一(partial)R2 =====
+
+# 计算总 R^2 和调整 R^2（快速版，用 lm.fit）
+fast_r2 <- function(y, X) {
+  n <- length(y)
+  X1 <- cbind(Intercept = 1, X)
+  fit <- lm.fit(X1, y)
+  yhat <- drop(X1 %*% fit$coefficients)
+  sst <- sum((y - mean(y))^2)
+  sse <- sum((y - yhat)^2)
+  r2 <- 1 - sse / sst
+  # 调整R2
+  p <- ncol(X)
+  adj_r2 <- 1 - (sse / (n - p - 1)) / (sst / (n - 1))
+  list(r2 = max(0, r2), adj_r2 = max(0, adj_r2))
+}
+
+# 计算一组X_g对y的唯一(partial) R^2（已剔除X_other的影响）
+# 做法：先把y对X_other回归取残差rY，再把X_g每列对X_other回归取残差rX_g，
+# 然后计算 rY ~ rX_g 的 R^2，即为X_g的 unique R^2。
+partial_r2_unique <- function(y, X_group, X_other) {
+  if (is.null(X_group) || ncol(X_group) == 0) {
+    return(0)
+  }
+
+  # y 对 X_other 残差
+  if (!is.null(X_other) && ncol(X_other) > 0) {
+    fit_y <- lm.fit(cbind(1, X_other), y)
+    rY <- fit_y$residuals
+  } else {
+    rY <- y - mean(y)
+  }
+
+  # X_group 每列对 X_other 残差
+  if (!is.null(X_other) && ncol(X_other) > 0) {
+    Xg_perp <- sapply(seq_len(ncol(X_group)), function(j) {
+      lm.fit(cbind(1, X_other), X_group[, j])$residuals
+    })
+    Xg_perp <- as.matrix(Xg_perp)
+  } else {
+    Xg_perp <- scale(X_group, center = TRUE, scale = FALSE)
+  }
+
+  fast_r2(rY, Xg_perp)$r2
+}
+
+# ===== 2) 主函数：基于 generate_mr_trio_data() 的输出，计算解释比例 =====
+
+# 输入：res <- generate_mr_trio_data(...)
+# 返回：一个整洁的 tibble，含
+#  - Offspring 暴露：总R2、调整R2，以及三组SNP（子代/父/母）的唯一(partial)R2
+#  - Father/Mother 暴露：用各自SNP计算的R2（因祖辈SNP未在返回中，无法纳入）
+calc_exposure_r2_from_trio <- function(res) {
+  stopifnot(is.list(res), "data" %in% names(res))
+  dat <- res$data
+
+  # 提取基因型矩阵
+  X_fa <- as.matrix(dat$father_snps)
+  X_mo <- as.matrix(dat$mother_snps)
+  X_os <- as.matrix(dat$offspring_snps)
+
+  # 提取暴露
+  y_off <- dat$offspring_expose
+  y_fa <- dat$father_expose
+  y_mo <- dat$mother_expose
+
+  # --- 子代暴露：三个来源同时纳入
+  X_all <- cbind(X_os, X_fa, X_mo)
+  r2_all <- fast_r2(y_off, X_all)
+
+  # partial R^2（唯一贡献）
+  r2_os_uniq <- partial_r2_unique(y_off, X_os, cbind(X_fa, X_mo))
+  r2_fa_uniq <- partial_r2_unique(y_off, X_fa, cbind(X_os, X_mo))
+  r2_mo_uniq <- partial_r2_unique(y_off, X_mo, cbind(X_os, X_fa))
+
+  # --- 父亲/母亲暴露：受限于返回内容，只能用各自SNP估计R2
+  r2_fa <- fast_r2(y_fa, X_fa)
+  r2_mo <- fast_r2(y_mo, X_mo)
+
+  # 组织输出
+  dplyr::bind_rows(
+    tibble::tibble(
+      role = "offspring_expose",
+      total_r2 = r2_all$r2,
+      adj_r2 = r2_all$adj_r2,
+      uniq_r2_offspring_snp = r2_os_uniq,
+      uniq_r2_father_snp = r2_fa_uniq,
+      uniq_r2_mother_snp = r2_mo_uniq
+    ),
+    tibble::tibble(
+      role = "father_expose",
+      total_r2 = r2_fa$r2,
+      adj_r2 = r2_fa$adj_r2,
+      uniq_r2_offspring_snp = NA_real_,
+      uniq_r2_father_snp = r2_fa$r2, # 只有父SNP纳入
+      uniq_r2_mother_snp = NA_real_
+    ),
+    tibble::tibble(
+      role = "mother_expose",
+      total_r2 = r2_mo$r2,
+      adj_r2 = r2_mo$adj_r2,
+      uniq_r2_offspring_snp = NA_real_,
+      uniq_r2_father_snp = NA_real_,
+      uniq_r2_mother_snp = r2_mo$r2 # 只有母SNP纳入
+    )
   )
 }
+
+# ===== 3) 适配 generate_mr_trio_data_matrix_ultra() 的便捷包装器 =====
+# data_ultra <- generate_mr_trio_data_matrix_ultra(...)
+# 这个函数分别对 data_exp 和 data_out 两套数据求一次
+calc_exposure_r2_from_ultra <- function(data_ultra) {
+  stopifnot(is.list(data_ultra), all(c("data_exp", "data_out") %in% names(data_ultra)))
+
+  r_exp <- calc_exposure_r2_from_trio(data_ultra$data_exp)
+  r_out <- calc_exposure_r2_from_trio(data_ultra$data_out)
+
+  r_exp$which_data <- "data_exp"
+  r_out$which_data <- "data_out"
+
+  dplyr::bind_rows(r_exp, r_out) |>
+    dplyr::relocate(which_data, .before = role)
+}
+
+# ===== 4) 使用示例 =====
+# set.seed(1)
+# res_trio <- generate_mr_trio_data(n = 2000, seed = 1)  # 你的函数
+# r2_tbl  <- calc_exposure_r2_from_trio(res_trio)
+# r2_tbl
+#
+# ultra <- generate_mr_trio_data_matrix_ultra(n = 2000, seed = 1)
+# r2_ultra <- calc_exposure_r2_from_ultra(ultra)
+# r2_ultra

@@ -2,7 +2,12 @@
 library(future)
 library(future.apply)
 source("统计模拟/MR 模拟（单次）.R")
-
+## 2) 更“硬”的线程限幅（有些 BLAS/OMP 更吃这一套）
+if (requireNamespace("RhpcBLASctl", quietly = TRUE)) {
+  RhpcBLASctl::blas_set_num_threads(1)
+  RhpcBLASctl::omp_set_num_threads(1)
+}
+Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1")
 # Linux-only 多核重复模拟（默认 1000 次）
 run_triplet_linux_preload <- function(
   sim_function_name,                   # 例如 "triplet_family_simulation_once_robust"

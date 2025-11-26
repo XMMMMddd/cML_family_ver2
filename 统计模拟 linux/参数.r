@@ -249,6 +249,6 @@ if (FALSE) {
     save_frequency = 3, # 频繁保存
     memory_limit_mb = 56000 # 严格内存限制
   )
-  test <- summarize_sim_rds("simulation_f_2/param_3840bcef2a51.rds")
-  test[[1]]$a_pvalue
+  test <- summarize_sim_rds("simulation_f_2/param_318b109d5d4c.rds")
+  mean(test[[1]]$a_pvalue < 0.05)
 }

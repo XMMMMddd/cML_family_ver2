@@ -22,11 +22,18 @@ results <- list(
 )
 
 ## 1) 读入、筛选、排序
-path_exp <- "~/桌面/cML_family_ver2/FGWAS分析/GWASsummarydata/guan_2025_unified_ea.gz"
+path_exp <- "~/桌面/cML_family_ver2/FGWAS分析/GWASsummarydata/guan_2025_unified_bmi.gz"
 dt_exp <- as_tibble(fread(path_exp))
+str(dt_exp)
+na.omit(dt_exp$maternal_Beta)[2000]
+na.omit(dt_exp$paternal_Beta)[2000]
+na.omit(dt_exp$avg_NTC_Beta)[2000]
+
+
+
 df_exp <- dt_exp %>%
   arrange(direct_log10_P) %>%
-  filter(direct_log10_P > 5 &
+  filter(direct_log10_P > 6 &
            maternal_log10_P > 0 &
            paternal_log10_P > 0)
 nrow(df_exp)
@@ -94,7 +101,7 @@ a <- make_sigma3_row(df_exp[1, , drop = FALSE], use_proxy = FALSE)
 a
 cov2cor(a)
 ## 2) 构造 3×3 协方差矩阵（direct, paternal, maternal）
-make_sigma3_row_2 <- function(row_df,
+make_sigma3_row <- function(row_df,
                               use_avgNTC_proxy = TRUE,
                               assume_independent_if_missing = FALSE) {
   x <- as.list(row_df)
@@ -142,7 +149,7 @@ beta_hat_exp <- as.matrix(df_exp %>%
 storage.mode(beta_hat_exp) <- "double"
 
 ## 4) 对应的 OUTCOME 数据按 SNP 左连接并保持同序
-path_out <- "~/桌面/cML_family_ver2/FGWAS分析/GWASsummarydata/guan_2025_unified_bmi.gz"
+path_out <- "~/桌面/cML_family_ver2/FGWAS分析/GWASsummarydata/guan_2025_unified_ea.gz"
 dt_out <- as_tibble(fread(path_out))
 df_out <- df_exp %>%
   dplyr::select(SNP) %>%
