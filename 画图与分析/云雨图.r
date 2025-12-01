@@ -15,36 +15,39 @@ plot_estimates_violin_boxplot <- function(
   method_col = NULL, estimate_col = NULL, param_col = NULL,
   type_col = NULL, type_point_values = c("point", "est", "estimate", "theta_point", "beta_point"),
   true_value_col = NULL, scenario_filter = NULL, exclude_methods = NULL,
-
-  method_names = NULL,   # raw->label（只做名称映射）
-  colors = NULL,         # 保留但不使用
-  highlight_methods = NULL,  # 保留但不使用
-
-  show_legend = FALSE,   # 这里只有“蓝/粉”两类图例
+  method_names = NULL, # raw->label（只做名称映射）
+  colors = NULL, # 保留但不使用
+  highlight_methods = NULL, # 保留但不使用
+  show_legend = FALSE, # 这里只有“蓝/粉”两类图例
   true_value = 0, add_true_line = TRUE,
   point_alpha = 0.6, point_size = 0.8, jitter_width = 0.15,
   violin_alpha = 0.7, show_stats = TRUE, save_plot = FALSE,
   output_file = "estimates_violin_boxplot.png",
   width = 14, height = 8,
   y_limits = c(-0.5, 0.5),
-
   # —— 新增：分组与配色 ——
-  method_key_for_blue = c("a", "b"),  # 哪些 raw 方法码归为“蓝组”
+  method_key_for_blue = c("a", "b"), # 哪些 raw 方法码归为“蓝组”
   blue_base = "#77bbdd",
   pink_base = "#eeb8c4"
 ) {
   required_packages <- c("ggplot2", "dplyr", "tidyr")
-  for (pkg in required_packages) if (!requireNamespace(pkg, quietly = TRUE)) {
-    stop(paste0("请安装必需的包: ", pkg, "  (install.packages('", pkg, "'))"))
+  for (pkg in required_packages) {
+    if (!requireNamespace(pkg, quietly = TRUE)) {
+      stop(paste0("请安装必需的包: ", pkg, "  (install.packages('", pkg, "'))"))
+    }
   }
-  library(ggplot2); library(dplyr); library(tidyr)
+  library(ggplot2)
+  library(dplyr)
+  library(tidyr)
   `%||%` <- function(a, b) if (is.null(a)) b else a
 
   if (is.null(detailed_results)) stop("detailed_results 为 NULL")
   if (!is.data.frame(detailed_results)) {
     if (is.list(detailed_results) && all(vapply(detailed_results, is.data.frame, logical(1)))) {
       detailed_results <- dplyr::bind_rows(detailed_results, .id = "list_id")
-    } else stop("detailed_results 必须是 data.frame 或由 data.frame 组成的 list")
+    } else {
+      stop("detailed_results 必须是 data.frame 或由 data.frame 组成的 list")
+    }
   }
   if (!nrow(detailed_results)) stop("detailed_results 无数据行")
 
@@ -61,15 +64,23 @@ plot_estimates_violin_boxplot <- function(
   if (!any(guess_rep_cols %in% names(detailed_results))) detailed_results$simulation_id <- seq_len(nrow(detailed_results))
 
   detect_format <- function(df) {
-    if (data_format != "auto") return(data_format)
+    if (data_format != "auto") {
+      return(data_format)
+    }
     has_method_like <- any(tolower(names(df)) %in% c("method", "method_label", "方法"))
     has_est_like <- any(tolower(names(df)) %in% c("estimate", "est", "theta", "theta_point", "beta", "beta_point", "值"))
     has_listcol <- any(vapply(df, is.list, logical(1)))
     est_pat <- paste0("(_|\\.)", target_param, "(_point|_hat|_estimate|_est)?$")
     wide_match <- length(grep(est_pat, names(df), ignore.case = TRUE)) > 0
-    if (wide_match) return("wide")
-    if (has_method_like && has_est_like) return("long")
-    if (has_listcol) return("nested")
+    if (wide_match) {
+      return("wide")
+    }
+    if (has_method_like && has_est_like) {
+      return("long")
+    }
+    if (has_listcol) {
+      return("nested")
+    }
     "wide"
   }
 
@@ -77,7 +88,10 @@ plot_estimates_violin_boxplot <- function(
 
   to_long <- function(df, fmt) {
     sim_col <- guess_rep_cols[guess_rep_cols %in% names(df)][1]
-    if (is.null(sim_col)) { sim_col <- "simulation_id"; df$simulation_id <- seq_len(nrow(df)) }
+    if (is.null(sim_col)) {
+      sim_col <- "simulation_id"
+      df$simulation_id <- seq_len(nrow(df))
+    }
 
     if (fmt == "wide") {
       est_pat <- paste0("(_|\\.)", target_param, "(_point|_hat|_estimate|_est)?$")
@@ -86,20 +100,29 @@ plot_estimates_violin_boxplot <- function(
       strip_method <- function(x) sub(est_pat, "", x, ignore.case = TRUE)
       long <- df %>%
         dplyr::select(all_of(c(sim_col, theta_cols)), dplyr::any_of(true_value_col)) %>%
-        tidyr::pivot_longer(cols = dplyr::all_of(theta_cols),
-                            names_to = "Method_Raw", values_to = "Estimate") %>%
-        dplyr::mutate(Method = strip_method(.data$Method_Raw),
-                      Method_Label = Method)
+        tidyr::pivot_longer(
+          cols = dplyr::all_of(theta_cols),
+          names_to = "Method_Raw", values_to = "Estimate"
+        ) %>%
+        dplyr::mutate(
+          Method = strip_method(.data$Method_Raw),
+          Method_Label = Method
+        )
       if (!is.null(true_value_col) && true_value_col %in% names(df)) {
         long$TrueValue <- df[[true_value_col]][match(long[[sim_col]], df[[sim_col]])]
-      } else long$TrueValue <- NA_real_
+      } else {
+        long$TrueValue <- NA_real_
+      }
       names(long)[names(long) == sim_col] <- "simulation_id"
       return(long %>% dplyr::select(simulation_id, Method, Method_Label, Estimate, TrueValue))
     }
 
     if (fmt == "long") {
       lc <- tolower(names(df))
-      guess <- function(cands) { ix <- which(lc %in% tolower(cands))[1]; if (is.na(ix)) NULL else names(df)[ix] }
+      guess <- function(cands) {
+        ix <- which(lc %in% tolower(cands))[1]
+        if (is.na(ix)) NULL else names(df)[ix]
+      }
       mcol <- method_col %||% guess(c("method", "method_label", "方法"))
       ecol <- estimate_col %||% guess(c("estimate", "est", "theta", "theta_point", "beta", "beta_point", "值"))
       pcol <- param_col %||% guess(c("param", "parameter", "stat", "target", "measure"))
@@ -131,30 +154,47 @@ plot_estimates_violin_boxplot <- function(
         ok_named_num <- vapply(v, function(x) is.null(x) || (is.numeric(x) && !is.null(names(x))), logical(1))
         if (all(ok_named_num)) {
           tmp <- lapply(seq_along(v), function(i) {
-            if (is.null(v[[i]])) return(NULL)
-            data.frame(simulation_id = df$simulation_id[i],
-                       Method = names(v[[i]]),
-                       Estimate = as.numeric(v[[i]]),
-                       stringsAsFactors = FALSE)
+            if (is.null(v[[i]])) {
+              return(NULL)
+            }
+            data.frame(
+              simulation_id = df$simulation_id[i],
+              Method = names(v[[i]]),
+              Estimate = as.numeric(v[[i]]),
+              stringsAsFactors = FALSE
+            )
           })
-          tmp <- dplyr::bind_rows(tmp); if (nrow(tmp)) collected[[lc]] <- tmp; next
+          tmp <- dplyr::bind_rows(tmp)
+          if (nrow(tmp)) collected[[lc]] <- tmp
+          next
         }
         ok_df <- vapply(v, function(x) is.null(x) || is.data.frame(x), logical(1))
         if (all(ok_df)) {
           tmp <- lapply(seq_along(v), function(i) {
-            xi <- v[[i]]; if (is.null(xi) || !nrow(xi)) return(NULL)
+            xi <- v[[i]]
+            if (is.null(xi) || !nrow(xi)) {
+              return(NULL)
+            }
             cand_cols <- names(xi)
             pick <- grep(paste0("(^|_|\\.)", target_param, "(_point|_hat|_estimate|_est)?$"),
-                         cand_cols, value = TRUE, ignore.case = TRUE)
+              cand_cols,
+              value = TRUE, ignore.case = TRUE
+            )
             if (!length(pick)) pick <- intersect(c("estimate", "est", "theta", "theta_point", "beta", "beta_point"), cand_cols)
             mcol <- intersect(c("method", "Method", "method_label"), names(xi))[1]
-            if (is.na(mcol) || !length(pick)) return(NULL)
-            data.frame(simulation_id = df$simulation_id[i],
-                       Method = xi[[mcol]],
-                       Estimate = xi[[pick[1]]],
-                       stringsAsFactors = FALSE)
+            if (is.na(mcol) || !length(pick)) {
+              return(NULL)
+            }
+            data.frame(
+              simulation_id = df$simulation_id[i],
+              Method = xi[[mcol]],
+              Estimate = xi[[pick[1]]],
+              stringsAsFactors = FALSE
+            )
           })
-          tmp <- dplyr::bind_rows(tmp); if (nrow(tmp)) collected[[lc]] <- tmp; next
+          tmp <- dplyr::bind_rows(tmp)
+          if (nrow(tmp)) collected[[lc]] <- tmp
+          next
         }
       }
       if (!length(collected)) stop("无法从 nested 结构中解析出 (Method, Estimate)")
@@ -189,8 +229,10 @@ plot_estimates_violin_boxplot <- function(
   }
 
   plot_data <- plot_data %>%
-    dplyr::mutate(Method_Label = unname(method_labels[Method]),
-                  Method_Factor = factor(Method_Label, levels = method_levels))
+    dplyr::mutate(
+      Method_Label = unname(method_labels[Method]),
+      Method_Factor = factor(Method_Label, levels = method_levels)
+    )
 
   # —— 分组：蓝（method_key_for_blue）vs 粉（其他） ——
   blue_keys <- intersect(method_key_for_blue, methods_raw)
@@ -222,36 +264,46 @@ plot_estimates_violin_boxplot <- function(
 
   draw_half_cloud <- function(d, i, side = c("left", "right"), w = 0.4, group_val = "Blue") {
     side <- match.arg(side)
-    if (nrow(d) <= 1 || length(unique(d$Estimate)) <= 1) return(NULL)
+    if (nrow(d) <= 1 || length(unique(d$Estimate)) <= 1) {
+      return(NULL)
+    }
     dens <- stats::density(d$Estimate, na.rm = TRUE, n = density_n, adjust = density_adjust)
-    if (!length(dens$y) || max(dens$y, na.rm = TRUE) <= 0) return(NULL)
+    if (!length(dens$y) || max(dens$y, na.rm = TRUE) <= 0) {
+      return(NULL)
+    }
     yy <- dens$x
     xx <- dens$y / max(dens$y) * w
     if (side == "right") xx <- i + xx else xx <- i - xx
-    data.frame(x = c(xx, rev(rep(i, length(xx)))),
-               y = c(yy, rev(yy)),
-               Group = group_val,
-               stringsAsFactors = FALSE)
+    data.frame(
+      x = c(xx, rev(rep(i, length(xx)))),
+      y = c(yy, rev(yy)),
+      Group = group_val,
+      stringsAsFactors = FALSE
+    )
   }
 
   meth_labs <- method_levels
   for (i in seq_along(meth_labs)) {
     lab <- meth_labs[i]
-    md <- plot_data[plot_data$Method_Label == lab,]
+    md <- plot_data[plot_data$Method_Label == lab, ]
     grp <- unique(as.character(md$Group))[1]
     if (cloud_side %in% c("right", "both")) {
       dfR <- draw_half_cloud(md, i, "right", cloud_width_right, grp)
-      if (!is.null(dfR)) p <- p + geom_polygon(
-        data = dfR, aes(x = x, y = y, fill = Group), inherit.aes = FALSE,
-        alpha = violin_alpha, color = NA
-      )
+      if (!is.null(dfR)) {
+        p <- p + geom_polygon(
+          data = dfR, aes(x = x, y = y, fill = Group), inherit.aes = FALSE,
+          alpha = violin_alpha, color = NA
+        )
+      }
     }
     if (cloud_side %in% c("left", "both")) {
       dfL <- draw_half_cloud(md, i, "left", cloud_width_left, grp)
-      if (!is.null(dfL)) p <- p + geom_polygon(
-        data = dfL, aes(x = x, y = y, fill = Group), inherit.aes = FALSE,
-        alpha = violin_alpha, color = NA
-      )
+      if (!is.null(dfL)) {
+        p <- p + geom_polygon(
+          data = dfL, aes(x = x, y = y, fill = Group), inherit.aes = FALSE,
+          alpha = violin_alpha, color = NA
+        )
+      }
     }
   }
 
@@ -336,36 +388,34 @@ plot_estimates_violin_boxplot <- function(
 
 
 plot_violin_wrapper <- function(
-# ---- 过滤与仿真 ----
-param_list,
-filter_expr = NULL,
-filter_fun = NULL,
-n_replications = 1000,
-output_dir = "simulation_violin",
-mini_batch_size = 500,
-max_cores_per_batch = 11,
-save_frequency = 3,
-memory_limit_mb = 16000,
-
-# ---- 抽取 detailed 数据（若自动失败可自定义提取器）----
-detailed_extractor = NULL,   # function(one_result) -> data.frame (detailed_results)
-detailed_reader = readRDS, # 读取 RDS 的函数
-quiet = FALSE,
-
-# ---- 传给“云雨图”的主要参数（常用的我都透传了）----
-title = "Estimates (Violin + Box)",
-data_format = "auto",
-target_param = "theta",
-method_col = NULL, estimate_col = NULL, param_col = NULL, type_col = NULL,
-type_point_values = c("point", "est", "estimate", "theta_point", "beta_point"),
-true_value = 0, true_value_col = NULL,
-scenario_filter = NULL, exclude_methods = NULL,
-method_names = NULL, colors = NULL, highlight_methods = NULL,
-show_legend = TRUE, add_true_line = TRUE,
-point_alpha = 0.6, point_size = 0.8, jitter_width = 0.15, violin_alpha = 0.7,
-show_stats = TRUE,
-save_plot = FALSE, output_file = "estimates_violin_boxplot.png",
-width = 14, height = 8, y_limits = c(-0.5, 0.5)
+  # ---- 过滤与仿真 ----
+  param_list,
+  filter_expr = NULL,
+  filter_fun = NULL,
+  n_replications = 1000,
+  output_dir = "simulation_violin",
+  mini_batch_size = 500,
+  max_cores_per_batch = 11,
+  save_frequency = 3,
+  memory_limit_mb = 16000,
+  # ---- 抽取 detailed 数据（若自动失败可自定义提取器）----
+  detailed_extractor = NULL, # function(one_result) -> data.frame (detailed_results)
+  detailed_reader = readRDS, # 读取 RDS 的函数
+  quiet = FALSE,
+  # ---- 传给“云雨图”的主要参数（常用的我都透传了）----
+  title = "Estimates (Violin + Box)",
+  data_format = "auto",
+  target_param = "theta",
+  method_col = NULL, estimate_col = NULL, param_col = NULL, type_col = NULL,
+  type_point_values = c("point", "est", "estimate", "theta_point", "beta_point"),
+  true_value = 0, true_value_col = NULL,
+  scenario_filter = NULL, exclude_methods = NULL,
+  method_names = NULL, colors = NULL, highlight_methods = NULL,
+  show_legend = TRUE, add_true_line = TRUE,
+  point_alpha = 0.6, point_size = 0.8, jitter_width = 0.15, violin_alpha = 0.7,
+  show_stats = TRUE,
+  save_plot = FALSE, output_file = "estimates_violin_boxplot.png",
+  width = 14, height = 8, y_limits = c(-0.5, 0.5)
 ) {
   # ---------- 1) 过滤参数组合 ----------
   filtered_params <- filter_param_combinations(
@@ -397,7 +447,9 @@ width = 14, height = 8, y_limits = c(-0.5, 0.5)
   # 3.1 默认抽取器（若未提供）
   .default_extractor <- function(x) {
     # 直接是 data.frame
-    if (is.data.frame(x) && nrow(x) > 0) return(x)
+    if (is.data.frame(x) && nrow(x) > 0) {
+      return(x)
+    }
 
     # 常见字段名：detailed_results / estimates / results / detail / detailed
     candidates <- c("detailed_results", "estimates", "results", "detail", "detailed")
@@ -412,10 +464,12 @@ width = 14, height = 8, y_limits = c(-0.5, 0.5)
     # 若是更深一层 list，尝试抓取第一层 data.frame
     if (is.list(x)) {
       dfs <- Filter(function(z) is.data.frame(z) && nrow(z) > 0, x)
-      if (length(dfs)) return(dfs[[1]])
+      if (length(dfs)) {
+        return(dfs[[1]])
+      }
     }
 
-    NULL  # 未找到
+    NULL # 未找到
   }
 
   if (is.null(detailed_extractor)) detailed_extractor <- .default_extractor
@@ -461,7 +515,9 @@ width = 14, height = 8, y_limits = c(-0.5, 0.5)
         }
       }
     }
-    if (is.null(df)) return(NULL)
+    if (is.null(df)) {
+      return(NULL)
+    }
     # 确保有 simulation_id（没有就造一个）
     if (!("simulation_id" %in% names(df))) {
       df$simulation_id <- i
@@ -596,7 +652,7 @@ plot_violin_function_2 <- function(
   # ---- 2) 运行仿真 ----
   plot_1_data <- tryCatch(
     run_parallel_simulations_v2(
-      param_list = list(chosen),        # 只跑一个组合
+      param_list = list(chosen), # 只跑一个组合
       n_replications = n_replications,
       output_dir = output_dir,
       mini_batch_size = mini_batch_size,
@@ -623,9 +679,9 @@ plot_violin_function_2 <- function(
   plt <- plot_estimates_violin_boxplot(
     detailed_results = detailed_results,
     title = title,
-    data_format = "wide",            # 你的结构是 wide（a_theta_point ...）
-    target_param = "theta",          # 匹配 *_theta_point
-    true_value = tv,                 # 用该组合的 beta_exp_to_out 当真值
+    data_format = "wide", # 你的结构是 wide（a_theta_point ...）
+    target_param = "theta", # 匹配 *_theta_point
+    true_value = tv, # 用该组合的 beta_exp_to_out 当真值
     y_limits = y_limits,
     method_names = method_names,
     colors = colors,
@@ -656,7 +712,8 @@ test_plot_1 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(1) &&
-    pi_valid_fs %in% c(1)) }, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(1))
+}, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
 test_plot_2 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
     n %in% c(30000) &&
@@ -667,7 +724,8 @@ test_plot_2 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(1) &&
-    pi_valid_fs %in% c(1)) }, title = "ideal, n = 30000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(1))
+}, title = "ideal, n = 30000", method_names = method_names, colors = colors_new)
 test_plot_3 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
     n %in% c(40000) &&
@@ -678,7 +736,8 @@ test_plot_3 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(1) &&
-    pi_valid_fs %in% c(1)) }, title = "ideal, n = 30000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(1))
+}, title = "ideal, n = 30000", method_names = method_names, colors = colors_new)
 
 test_plot_4 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
@@ -690,7 +749,8 @@ test_plot_4 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0.3) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(0.7) &&
-    pi_valid_fs %in% c(0.7)) }, title = "30% invalid, InSIDE Unhold, n = 20000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(0.7))
+}, title = "30% invalid, InSIDE Unhold, n = 20000", method_names = method_names, colors = colors_new)
 test_plot_5 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
     n %in% c(30000) &&
@@ -701,7 +761,8 @@ test_plot_5 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0.3) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(0.7) &&
-    pi_valid_fs %in% c(0.7)) }, title = "30% invalid, InSIDE Unhold, n = 30000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(0.7))
+}, title = "30% invalid, InSIDE Unhold, n = 30000", method_names = method_names, colors = colors_new)
 test_plot_6 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
     n %in% c(40000) &&
@@ -712,7 +773,8 @@ test_plot_6 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0.3) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(0.7) &&
-    pi_valid_fs %in% c(0.7)) }, title = "30% invalid, InSIDE Unhold, n = 40000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(0.7))
+}, title = "30% invalid, InSIDE Unhold, n = 40000", method_names = method_names, colors = colors_new)
 
 
 # 依赖
@@ -722,22 +784,26 @@ library(patchwork)
 
 # ---- 云雨图拼接：共用一个图例 ----
 combine_violin_plots <- function(
-  base_name = "test_plot_",   # 对象前缀，如 test_plot_1, test_plot_2, ...
-  idx = 1:6,                  # 索引
-  ncol_grid = 3,              # 每行列数
-  per_w_in = 5.8,             # 单图宽（英寸）
-  per_h_in = 5.8,             # 单图高（英寸）
+  base_name = "test_plot_", # 对象前缀，如 test_plot_1, test_plot_2, ...
+  idx = 1:6, # 索引
+  ncol_grid = 3, # 每行列数
+  per_w_in = 5.8, # 单图宽（英寸）
+  per_h_in = 5.8, # 单图高（英寸）
   outfile = "combined_violin_plots.pdf",
-  tag_levels = "A",           # 角标 A/B/C...
-  unify_ylim = NULL           # 若想所有子图同一 y 轴，传如 c(-0.5, 0.5)
+  tag_levels = "A", # 角标 A/B/C...
+  unify_ylim = NULL # 若想所有子图同一 y 轴，传如 c(-0.5, 0.5)
 ) {
   obj_names <- sprintf("%s%d", base_name, idx)
   objs <- mget(obj_names, ifnotfound = list(NULL), inherits = TRUE)
 
   plots <- lapply(objs, function(x) {
-    if (is.null(x)) return(NULL)
+    if (is.null(x)) {
+      return(NULL)
+    }
     p <- tryCatch(x$plot, error = function(e) NULL)
-    if (!inherits(p, "ggplot")) return(NULL)
+    if (!inherits(p, "ggplot")) {
+      return(NULL)
+    }
     # 统一边距，避免拼接拥挤
     p <- p + theme(plot.margin = margin(4, 4, 4, 4))
     # 可选：强制统一 y 轴范围
@@ -794,7 +860,7 @@ combine_violin_plots(
   per_w_in = 5.8,
   per_h_in = 5.8,
   outfile = "combined_12_violin_plots.pdf",
-  unify_ylim = NULL   # 想统一 y 轴就填如 c(-0.5, 0.5)
+  unify_ylim = NULL # 想统一 y 轴就填如 c(-0.5, 0.5)
 )
 
 
@@ -808,7 +874,8 @@ test_plot_1 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(1) &&
-    pi_valid_fs %in% c(1)) }, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(1))
+}, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
 test_plot_2 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 20L &&
     n %in% c(30000) &&
@@ -819,7 +886,8 @@ test_plot_2 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(1) &&
-    pi_valid_fs %in% c(1)) }, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(1))
+}, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
 test_plot_3 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 20L &&
     n %in% c(40000) &&
@@ -830,7 +898,8 @@ test_plot_3 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(1) &&
-    pi_valid_fs %in% c(1)) }, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(1))
+}, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
 
 test_plot_4 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 20L &&
@@ -842,7 +911,8 @@ test_plot_4 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0.3) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(0.7) &&
-    pi_valid_fs %in% c(0.7)) }, title = "30% invalid, InSIDE Unhold, n = 20000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(0.7))
+}, title = "30% invalid, InSIDE Unhold, n = 20000", method_names = method_names, colors = colors_new)
 test_plot_5 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 20L &&
     n %in% c(30000) &&
@@ -853,7 +923,8 @@ test_plot_5 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0.3) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(0.7) &&
-    pi_valid_fs %in% c(0.7)) }, title = "30% invalid, InSIDE Unhold, n = 30000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(0.7))
+}, title = "30% invalid, InSIDE Unhold, n = 30000", method_names = method_names, colors = colors_new)
 test_plot_6 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 20L &&
     n %in% c(40000) &&
@@ -864,7 +935,8 @@ test_plot_6 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0.3) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(0.7) &&
-    pi_valid_fs %in% c(0.7)) }, title = "30% invalid, InSIDE Unhold, n = 40000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(0.7))
+}, title = "30% invalid, InSIDE Unhold, n = 40000", method_names = method_names, colors = colors_new)
 combine_violin_plots(
   base_name = "test_plot_",
   idx = 1:6,
@@ -872,7 +944,7 @@ combine_violin_plots(
   per_w_in = 5.8,
   per_h_in = 5.8,
   outfile = "SNPs为20两个都有多效性.pdf",
-  unify_ylim = NULL   # 想统一 y 轴就填如 c(-0.5, 0.5)
+  unify_ylim = NULL # 想统一 y 轴就填如 c(-0.5, 0.5)
 )
 
 
@@ -886,7 +958,8 @@ test_plot_1 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(1) &&
-    pi_valid_fs %in% c(1)) }, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(1))
+}, title = "ideal, n = 20000", method_names = method_names, colors = colors_new)
 test_plot_2 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
     n %in% c(30000) &&
@@ -897,7 +970,8 @@ test_plot_2 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(1) &&
-    pi_valid_fs %in% c(1)) }, title = "ideal, n = 30000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(1))
+}, title = "ideal, n = 30000", method_names = method_names, colors = colors_new)
 test_plot_3 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
     n %in% c(40000) &&
@@ -908,7 +982,8 @@ test_plot_3 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(1) &&
-    pi_valid_fs %in% c(1)) }, title = "ideal, n = 30000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(1))
+}, title = "ideal, n = 30000", method_names = method_names, colors = colors_new)
 
 test_plot_4 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
@@ -920,7 +995,8 @@ test_plot_4 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0.3) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(0.7) &&
-    pi_valid_fs %in% c(0.7)) }, title = "30% invalid, InSIDE Unhold, n = 20000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(0.7))
+}, title = "30% invalid, InSIDE Unhold, n = 20000", method_names = method_names, colors = colors_new)
 test_plot_5 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
     n %in% c(30000) &&
@@ -931,7 +1007,8 @@ test_plot_5 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0.3) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(0.7) &&
-    pi_valid_fs %in% c(0.7)) }, title = "30% invalid, InSIDE Unhold, n = 30000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(0.7))
+}, title = "30% invalid, InSIDE Unhold, n = 30000", method_names = method_names, colors = colors_new)
 test_plot_6 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
   with(comb, n_snps %in% 10L &&
     n %in% c(40000) &&
@@ -942,7 +1019,8 @@ test_plot_6 <- plot_violin_function_2(param_list, filter_fun = function(comb) {
     rho_inside_ms %in% c(0.3) &&
     beta_exp_to_out %in% c(0) &&
     pi_valid_os %in% c(0.7) &&
-    pi_valid_fs %in% c(0.7)) }, title = "30% invalid, InSIDE Unhold, n = 40000", method_names = method_names, colors = colors_new)
+    pi_valid_fs %in% c(0.7))
+}, title = "30% invalid, InSIDE Unhold, n = 40000", method_names = method_names, colors = colors_new)
 
 combine_violin_plots(
   base_name = "test_plot_",
@@ -951,5 +1029,5 @@ combine_violin_plots(
   per_w_in = 5.8,
   per_h_in = 5.8,
   outfile = "SNPs为20两个都有多效性.pdf",
-  unify_ylim = NULL   # 想统一 y 轴就填如 c(-0.5, 0.5)
+  unify_ylim = NULL # 想统一 y 轴就填如 c(-0.5, 0.5)
 )

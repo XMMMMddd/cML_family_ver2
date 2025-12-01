@@ -6,9 +6,9 @@ base_params_10 <- list(
     seed = NULL,
     # ======================= 位点与 γ 抽样设定 ======================
     n_snps = 10L, # 三路共用的位点数（每路各 n_snps 个 SNP）
-    gamma_mu_os = 0.15, gamma_sd_os = 0.01, # 子代 γ ~ N(mu, sd^2)
-    gamma_mu_fs = 0.07, gamma_sd_fs = 0.01, # 父亲 γ
-    gamma_mu_ms = 0.1, gamma_sd_ms = 0.01, # 母亲 γ
+    gamma_mu_os = 0.15, gamma_sd_os = 0.0001, # 子代 γ ~ N(mu, sd^2)
+    gamma_mu_fs = 0.07, gamma_sd_fs = 0.0001, # 父亲 γ
+    gamma_mu_ms = 0.1, gamma_sd_ms = 0.0001, # 母亲 γ
     # 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
     maf_min = 0.1, maf_max = 0.5,
     # 两样本 MR：第二套样本是否与第一套共用“真 γ”
@@ -44,24 +44,23 @@ base_params_10 <- list(
 
 
 varying_params_zero_test <- list(
-    n = c(40001),
-    beta_exp_to_out = c(0),
-    gamma_mu_os = c(0.2),
+    n = c(20011),
+    beta_exp_to_out = c(0, 0.05),
+    gamma_mu_os = c(0.15),
     gamma_mu_fs = c(0.07),
     gamma_mu_ms = c(0.1),
-    pi_valid_ms = c(0.9),
-    pi_valid_fs = c(0.9),
     pi_valid_os = c(0.7),
-    assortative_mating_strength = c(1),
-    alpha_ms_mu = c(0.2),
+    pi_valid_ms = c(1),
+    pi_valid_fs = c(1),
+    assortative_mating_strength = c(0, 0.1),
+    alpha_ms_mu = c(0.4),
     alpha_fs_mu = c(0.2),
     alpha_os_mu = c(0.2),
     rho_inside_ms = c(0),
     rho_inside_fs = c(0),
     rho_inside_os = c(0),
-    alpha_fs_sd = c(0.01),
-    alpha_os_sd = c(0.01),
-    alpha_ms_sd = c(0.01),
+    gamma_sd_fs = c(0.01),
+    gamma_sd_ms = c(0.01),
     q = c(1 / 3)
 )
 
@@ -138,7 +137,7 @@ calculate_ratio_means <- function(theta_list, snp_indices) {
 
 library(ggplot2)
 
-plot_btheta_dist <- function(theta_list, role_name = "Effect", trim_percent = 0.05) {
+plot_dist <- function(theta_list, role_name = "Effect", trim_percent = 0.05) {
     # theta_list: 包含比值数据的列表或向量
     # role_name: 角色名称 (用于标题，如 "Father", "Mother")
     # trim_percent: 切除比例，0.05 表示去掉头部 2.5% 和尾部 2.5%
@@ -191,87 +190,27 @@ plot_btheta_dist <- function(theta_list, role_name = "Effect", trim_percent = 0.
 
 
 # %% 小测试
-plot_btheta_dist <- function(x,
-                             type = c("density", "prob", "cdf"),
-                             binwidth = NULL,
-                             bins = NULL,
-                             title = NULL,
-                             show_mean = TRUE,
-                             show_median = TRUE) {
-    stopifnot(is.numeric(x))
-    x <- x[is.finite(x)]
-    if (length(x) == 0) stop("输入向量没有有效数值。")
-    type <- match.arg(type)
-    df <- data.frame(x = x)
 
-    # 选桶策略：优先 binwidth，其次 bins；都没给则用 Freedman–Diaconis 规则
-    if (is.null(binwidth) && is.null(bins)) {
-        fd_bw <- 2 * IQR(x) / (length(x)^(1 / 3))
-        if (!is.finite(fd_bw) || fd_bw <= 0) {
-            rng <- diff(range(x))
-            fd_bw <- if (is.finite(rng) && rng > 0) rng / 50 else 1
-        }
-        binwidth <- fd_bw
-    }
-
-    if (is.null(title)) {
-        title <- switch(type,
-            density = "b_theta_point 的概率分布（密度直方图 + 核密度）",
-            prob    = "b_theta_point 的概率直方图（柱高为概率）",
-            cdf     = "b_theta_point 的累积分布（CDF）"
-        )
-    }
-
-    library(ggplot2)
-
-    if (type == "density") {
-        p <- ggplot(df, aes(x = x)) +
-            geom_histogram(aes(y = after_stat(density)),
-                binwidth = binwidth, bins = bins,
-                color = "white", fill = "#4C97F7"
-            ) +
-            geom_density(linewidth = 1)
-        if (show_mean) p <- p + geom_vline(xintercept = mean(x), linetype = "dashed")
-        if (show_median) p <- p + geom_vline(xintercept = median(x), linetype = "dotted")
-        p <- p + labs(title = title, x = "b_theta_point", y = "密度") +
-            theme_minimal(base_size = 14)
-        return(p)
-    }
-
-    if (type == "prob") {
-        p <- ggplot(df, aes(x = x)) +
-            geom_histogram(aes(y = after_stat(count / sum(count))),
-                binwidth = binwidth, bins = bins,
-                color = "white", fill = "#7EC8A7"
-            )
-        if (show_mean) p <- p + geom_vline(xintercept = mean(x), linetype = "dashed")
-        if (show_median) p <- p + geom_vline(xintercept = median(x), linetype = "dotted")
-        p <- p + labs(title = title, x = "b_theta_point", y = "概率") +
-            theme_minimal(base_size = 14)
-        return(p)
-    }
-
-    if (type == "cdf") {
-        p <- ggplot(df, aes(x = x)) +
-            stat_ecdf(geom = "step", linewidth = 1) +
-            labs(title = title, x = "b_theta_point", y = "F(x)") +
-            theme_minimal(base_size = 14)
-        return(p)
-    }
-}
 
 test <- summarize_sim_rds(hashes)
 
 
-a <- test[[1]]
-plot_btheta_dist(a$a_theta_point, trim_percent=0.7)
-plot_btheta_dist(a$b_theta_point)
-plot_btheta_dist(a$c_theta_point)
-mean(a$a_theta_point)
-mean(a$c_theta_point)
+a <- test[[3]]
+plot_dist(a$a_theta_point)
+plot_dist(a$b_theta_point)
+plot_dist(a$c_theta_point)
+plot_box(a$a_theta_point, a$b_theta_point, a$c_theta_point)
+
+
+a_pvalue <- mean(a$b_theta_point - a$a_theta_point)
+
+mean(sqrt((a$a_theta_point - 0)^2))
+mean(sqrt((a$b_theta_point - 0)^2))
+mean(sqrt((a$c_theta_point - 0)^2))
 mean(na.omit(a$a_pvalue < 0.05))
+mean(na.omit(a$b_pvalue < 0.05))
 mean(na.omit(a$c_pvalue < 0.05))
-hist()
+
 
 method_names <- c(
     "a" = "MRcML-family-MA",
@@ -635,7 +574,6 @@ combined_plot_A <- patchwork::wrap_plots(list(
     theme(legend.position = "bottom", plot.tag = element_text(face = "bold"))
 
 ggsave("极端情况有间接遗传效应.pdf", combined_plot_A, width = 210, height = 297, units = "mm")
-
 
 
 # 场景 B1: 两个都无效 (Both Invalid) - No Indirect

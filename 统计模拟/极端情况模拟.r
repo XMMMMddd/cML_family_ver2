@@ -103,7 +103,9 @@ varying_params_zero_test <- list(
     alpha_fs_sd = c(0.5),
     alpha_os_sd = c(0.5),
     alpha_ms_sd = c(0.5),
-    q = 1 / 3
+    q = 1 / 3,
+    gamma_sd_fs = c(0.01, 0),
+    gamma_sd_ms = c(0.01, 0)
 )
 
 
@@ -114,7 +116,10 @@ constraints_valid <- list(
             "pi_valid_os", "rho_inside_ms",
             "rho_inside_fs", "rho_inside_os"
         ), condition = "same_index"),
-        list(params = c("gamma_mu_fs", "gamma_mu_ms"), condition = "same_index"),
+        list(params = c(
+            "gamma_mu_fs", "gamma_mu_ms",
+            "gamma_sd_ms", "gamma_sd_fs"
+        ), condition = "same_index"),
         list(params = c(
             "alpha_fs_mu", "alpha_ms_mu",
             "alpha_os_mu"
@@ -562,9 +567,14 @@ common_params <- list(
     n = c(10005),
     beta_exp_to_out = c(-0.2, -0.1, 0, 0.1, 0.2),
     assortative_mating_strength = c(0.0001),
-    alpha_ms_mu = c(0), alpha_fs_mu = c(0), alpha_os_mu = c(0),
-    rho_inside_ms = c(0.6), rho_inside_fs = c(0.6), rho_inside_os = c(0.6),
-    alpha_fs_sd = c(0.5), alpha_os_sd = c(0.5), alpha_ms_sd = c(0.5),
+    alpha_ms_mu = c(0),
+    alpha_fs_mu = c(0),
+    alpha_os_mu = c(0),
+    rho_inside_ms = c(0.6),
+    rho_inside_fs = c(0.6),
+    rho_inside_os = c(0.6),
+    alpha_fs_sd = c(0.5), alpha_os_sd = c(0.5),
+    alpha_ms_sd = c(0.5),
     q = 1 / 3
 )
 
@@ -611,19 +621,21 @@ plot_A2[1]$data %>% filter(true_value == 0)
 # 场景 B1: 两个都无效 (Both Invalid) - No Indirect
 params_B1 <- c(common_params, list(
     gamma_mu_fs = c(0), gamma_mu_ms = c(0), # 无间接效应
-    pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(0.5)
+    pi_valid_ms = c(0.5), pi_valid_fs = c(0.5),
+    pi_valid_os = c(0.5),
+    gamma_sd_fs = c(0), gamma_sd_ms = c(0)
 ))
 
 # 场景 B2: 后代无效 (Offspring Invalid) - No Indirect
 params_B2 <- c(common_params, list(
     gamma_mu_fs = c(0), gamma_mu_ms = c(0),
-    pi_valid_ms = c(1), pi_valid_fs = c(1), pi_valid_os = c(0.5)
+    pi_valid_ms = c(1), pi_valid_fs = c(1), pi_valid_os = c(0.5), gamma_sd_fs = c(0), gamma_sd_ms = c(0)
 ))
 
 # 场景 B3: 父母无效 (Parents Invalid) - No Indirect
 params_B3 <- c(common_params, list(
     gamma_mu_fs = c(0), gamma_mu_ms = c(0),
-    pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(1) # 父母 50%，后代有效
+    pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(1), gamma_sd_fs = c(0), gamma_sd_ms = c(0) # 父母 50%，后代有效
 ))
 
 # --- 批量运行 B 组 ---
