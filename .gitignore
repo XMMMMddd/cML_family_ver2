@@ -1,5 +1,7 @@
 /simulation_f/
 /mr_cache/
+/mr_cache_1/
+/mr_cache_2/
 /mr_family_cache/
 /FGWAS分析/
 /条形图/
@@ -7,3 +9,5 @@
 /计算相关系数/
 /simulation_f_2/
 Rplots.pdf
+/绘图文件夹/
+/绘图文件夹_1/

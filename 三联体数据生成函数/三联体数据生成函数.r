@@ -229,10 +229,10 @@ generate_mr_trio_data <- function(
     list(data = final_data, r2_info = r2_info)
 }
 
-
 # ==========================================
 # 2. 增强版矩阵生成函数 (整合 R2 输出)
 # ==========================================
+
 generate_mr_trio_data_matrix_ultra <- function(
   # 基本参数
   n = 1000, seed = NULL,
