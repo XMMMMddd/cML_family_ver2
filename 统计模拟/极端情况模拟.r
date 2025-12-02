@@ -1,5 +1,3 @@
-# %% 函数测试
-
 base_params_10 <- list(
     # ======================= 样本量 & 随机性 =======================
     n = 1000,
@@ -150,7 +148,6 @@ hashes <- run_parallel_simulations_v2(
 )
 
 
-# %% 小测试
 plot_btheta_dist <- function(x,
                              type = c("density", "prob", "cdf"),
                              binwidth = NULL,
@@ -219,6 +216,7 @@ plot_btheta_dist <- function(x,
         return(p)
     }
 }
+
 param_zero$comb_00001
 test <- summarize_sim_rds(hashes)
 test <- readRDS(hashes[[3]])
@@ -490,9 +488,7 @@ library(ggplot2)
 library(patchwork)
 library(dplyr)
 
-# ==============================================================================
-# 1. 定义通用模拟与绘图包装函数 (Core Wrapper)
-# ==============================================================================
+
 run_sim_and_plot <- function(
   varying_params_update, # 本次场景特有的参数列表
   plot_title, # 图片标题
@@ -558,10 +554,6 @@ run_sim_and_plot <- function(
     return(p)
 }
 
-# ==============================================================================
-# 2. 场景配置：有间接遗传效应 (With Indirect Genetic Effects)
-# ==============================================================================
-
 # 提取公共参数，减少重复
 common_params <- list(
     n = c(10005),
@@ -614,9 +606,7 @@ ggsave("极端情况有间接遗传效应.pdf", combined_plot_A, width = 210, he
 plot_A1[1]
 plot_A2[1]$data %>% filter(true_value == 0)
 plot_A2[1]$data %>% filter(true_value == 0)
-# ==============================================================================
-# 3. 场景配置：没有间接遗传效应 (No Indirect Genetic Effects)
-# ==============================================================================
+
 
 # 场景 B1: 两个都无效 (Both Invalid) - No Indirect
 params_B1 <- c(common_params, list(

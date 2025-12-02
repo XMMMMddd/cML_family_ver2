@@ -1,191 +1,193 @@
 # %% 函数测试
 
 base_params_10 <- list(
-    # ======================= 样本量 & 随机性 =======================
-    n = 1000,
-    seed = NULL,
-    # ======================= 位点与 γ 抽样设定 ======================
-    n_snps = 10L, # 三路共用的位点数（每路各 n_snps 个 SNP）
-    gamma_mu_os = 0.15, gamma_sd_os = 0.0001, # 子代 γ ~ N(mu, sd^2)
-    gamma_mu_fs = 0.07, gamma_sd_fs = 0.0001, # 父亲 γ
-    gamma_mu_ms = 0.1, gamma_sd_ms = 0.0001, # 母亲 γ
-    # 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
-    maf_min = 0.1, maf_max = 0.5,
-    # 两样本 MR：第二套样本是否与第一套共用“真 γ”
-    use_same_gamma_for_h = TRUE,
-    # =================== 混杂/共享环境 & 因果/残差 ==================
-    sigma_confounding_exp = 0.1,
-    sigma_correlation_exp = 0.1,
-    sigma_confounding_out = 0.1,
-    sigma_correlation_out = 0.1,
-    beta_exp_to_out = 0,
-    sigma_lon_sq = 1,
-    sigma_psi_sq = 1,
-    # ============================ 其它 =============================
-    assortative_mating_strength = 0.0001,
-    p = 1, q = 1 / 3,
-    # =================== InSIDE 统一控制（相关系数法） ===================
-    # 子代 α 与 子代 γ 的相关
-    rho_inside_os = 0,
-    pi_valid_os = 0.7,
-    alpha_os_mu = 0.2,
-    alpha_os_sd = 0.01,
-    # 父 α 与 父 γ 的相关
-    rho_inside_fs = 0,
-    pi_valid_fs = 0.7,
-    alpha_fs_mu = 0.1,
-    alpha_fs_sd = 0.01,
-    # 母 α 与 母 γ 的相关
-    rho_inside_ms = 0,
-    pi_valid_ms = 0.7,
-    alpha_ms_mu = 0.1,
-    alpha_ms_sd = 0.01
+  # ======================= 样本量 & 随机性 =======================
+  n = 1000,
+  seed = NULL,
+  # ======================= 位点与 γ 抽样设定 ======================
+  n_snps = 10L,                             # 三路共用的位点数（每路各 n_snps 个 SNP）
+  gamma_mu_os = 0.15, gamma_sd_os = 0.0001, # 子代 γ ~ N(mu, sd^2)
+  gamma_mu_fs = 0.07, gamma_sd_fs = 0.0001, # 父亲 γ
+  gamma_mu_ms = 0.1, gamma_sd_ms = 0.0001,  # 母亲 γ
+  # 与数据生成器一致的等位基因频率范围（用于理论 E[Var(G)] 计算）
+  maf_min = 0.1, maf_max = 0.5,
+  # 两样本 MR：第二套样本是否与第一套共用“真 γ”
+  use_same_gamma_for_h = TRUE,
+  # =================== 混杂/共享环境 & 因果/残差 ==================
+  sigma_confounding_exp = 0.1,
+  sigma_correlation_exp = 0.1,
+  sigma_confounding_out = 0.1,
+  sigma_correlation_out = 0.1,
+  beta_exp_to_out = 0,
+  sigma_lon_sq = 1,
+  sigma_psi_sq = 1,
+  # ============================ 其它 =============================
+  assortative_mating_strength = 0.0001,
+  p = 1, q = 1 / 3,
+  # =================== InSIDE 统一控制（相关系数法） ===================
+  # 子代 α 与 子代 γ 的相关
+  rho_inside_os = 0,
+  pi_valid_os = 0.7,
+  alpha_os_mu = 0.2,
+  alpha_os_sd = 0.01,
+  # 父 α 与 父 γ 的相关
+  rho_inside_fs = 0,
+  pi_valid_fs = 0.7,
+  alpha_fs_mu = 0.1,
+  alpha_fs_sd = 0.01,
+  # 母 α 与 母 γ 的相关
+  rho_inside_ms = 0,
+  pi_valid_ms = 0.7,
+  alpha_ms_mu = 0.1,
+  alpha_ms_sd = 0.01
 )
 
 
 varying_params_zero_test <- list(
-    n = c(20011),
-    beta_exp_to_out = c(0, 0.05),
-    gamma_mu_os = c(0.15),
-    gamma_mu_fs = c(0.07),
-    gamma_mu_ms = c(0.1),
-    pi_valid_os = c(0.7),
-    pi_valid_ms = c(1),
-    pi_valid_fs = c(1),
-    assortative_mating_strength = c(0, 0.1),
-    alpha_ms_mu = c(0.4),
-    alpha_fs_mu = c(0.2),
-    alpha_os_mu = c(0.2),
-    rho_inside_ms = c(0),
-    rho_inside_fs = c(0),
-    rho_inside_os = c(0),
-    gamma_sd_fs = c(0.01),
-    gamma_sd_ms = c(0.01),
-    q = c(1 / 3)
+  n = c(40012),
+  beta_exp_to_out = c(0),
+  gamma_mu_os = c(0.15),
+  gamma_mu_fs = c(0.07),
+  gamma_mu_ms = c(0.1),
+  pi_valid_os = c(0.7),
+  pi_valid_ms = c(0.7),
+  pi_valid_fs = c(0.7),
+  assortative_mating_strength = c(0, 0.01),
+  alpha_ms_mu = c(0.05),
+  alpha_fs_mu = c(0.05),
+  alpha_ms_sd = c(0.1),
+  alpha_fs_sd = c(0.1),
+  alpha_os_mu = c(0.2),
+  rho_inside_ms = c(0),
+  rho_inside_fs = c(0),
+  rho_inside_os = c(0),
+  gamma_sd_fs = c(0.01),
+  gamma_sd_ms = c(0.01),
+  q = c(1 / 3)
 )
 
 
 constraints_valid <- list(
-    index_constraints = list(
-        list(params = c(
-            "pi_valid_fs", "pi_valid_ms",
-            "pi_valid_os", "rho_inside_ms",
-            "rho_inside_fs", "rho_inside_os"
-        ), condition = "same_index"),
-        list(params = c("gamma_mu_fs", "gamma_mu_ms"), condition = "same_index"),
-        list(params = c(
-            "alpha_fs_mu", "alpha_ms_mu",
-            "alpha_os_mu"
-        ), condition = "same_index")
-    )
+  index_constraints = list(
+    list(params = c(
+      "pi_valid_fs", "pi_valid_ms",
+      "pi_valid_os", "rho_inside_ms",
+      "rho_inside_fs", "rho_inside_os"
+    ), condition = "same_index"),
+    list(params = c("gamma_mu_fs", "gamma_mu_ms"), condition = "same_index"),
+    list(params = c(
+      "alpha_fs_mu", "alpha_ms_mu",
+      "alpha_os_mu"
+    ), condition = "same_index")
+  )
 )
 
 param_zero <- create_param_combinations_v2(
-    base_params_10,
-    varying_params_zero_test,
-    constraints = constraints_valid
+  base_params_10,
+  varying_params_zero_test,
+  constraints = constraints_valid
 )
 
 set_triplet_preload(
-    sim_function_name = "triplet_family_simulation_once_robust_ver3",
-    preload_scripts = c("统计模拟/MR 模拟（单次）.R"),
-    rep_index_arg = NULL # 如果你的单次函数需要知道“第几次”，否则可留空
+  sim_function_name = "triplet_family_simulation_once_robust_ver3",
+  preload_scripts = "统计模拟/MR 模拟（单次）.R",
+  rep_index_arg = NULL # 如果你的单次函数需要知道“第几次”，否则可留空
 )
 
 hashes <- run_parallel_simulations_v2(
-    param_list = param_zero,
-    n_replications = 1000,
-    output_dir = "../simulation_f_2",
-    mini_batch_size = 1000, # 极小批次
-    max_cores_per_batch = 11, # 单核心更安全
-    save_frequency = 3, # 频繁保存
-    memory_limit_mb = 16000 # 严格内存限制
+  param_list = param_zero,
+  n_replications = 1000,
+  output_dir = "../simulation_f_2",
+  mini_batch_size = 1000,   # 极小批次
+  max_cores_per_batch = 11, # 单核心更安全
+  save_frequency = 3,       # 频繁保存
+  memory_limit_mb = 16000   # 严格内存限制
 )
 
 
 calculate_ratio_means <- function(theta_list, snp_indices) {
-    # theta_list: 包含 ratio_os_X, ratio_fs_X, ratio_ms_X 的列表
-    # snp_indices: 你想计算均值的 SNP 序号向量，例如 1:3 或 c(1, 3, 5)
+  # theta_list: 包含 ratio_os_X, ratio_fs_X, ratio_ms_X 的列表
+  # snp_indices: 你想计算均值的 SNP 序号向量，例如 1:3 或 c(1, 3, 5)
 
-    # 1. 构造键名
-    keys_os <- paste0("ratio_os_", snp_indices)
-    keys_fs <- paste0("ratio_fs_", snp_indices)
-    keys_ms <- paste0("ratio_ms_", snp_indices)
+  # 1. 构造键名
+  keys_os <- paste0("ratio_os_", snp_indices)
+  keys_fs <- paste0("ratio_fs_", snp_indices)
+  keys_ms <- paste0("ratio_ms_", snp_indices)
 
-    # 2. 提取数值 (unlist 确保转为数值向量，并移除可能的 NULL)
-    # 使用 [ ] 提取可以保持顺序，如果不存在会返回 NULL 或 NA
-    vals_os <- unlist(theta_list[keys_os])
-    vals_fs <- unlist(theta_list[keys_fs])
-    vals_ms <- unlist(theta_list[keys_ms])
+  # 2. 提取数值 (unlist 确保转为数值向量，并移除可能的 NULL)
+  # 使用 [ ] 提取可以保持顺序，如果不存在会返回 NULL 或 NA
+  vals_os <- unlist(theta_list[keys_os])
+  vals_fs <- unlist(theta_list[keys_fs])
+  vals_ms <- unlist(theta_list[keys_ms])
 
-    # 3. 计算均值 (na.rm = TRUE 防止个别 NA 导致结果为空)
-    mean_os <- mean(vals_os, na.rm = TRUE)
-    mean_fs <- mean(vals_fs, na.rm = TRUE)
-    mean_ms <- mean(vals_ms, na.rm = TRUE)
+  # 3. 计算均值 (na.rm = TRUE 防止个别 NA 导致结果为空)
+  mean_os <- mean(vals_os, na.rm = TRUE)
+  mean_fs <- mean(vals_fs, na.rm = TRUE)
+  mean_ms <- mean(vals_ms, na.rm = TRUE)
 
-    # 4. 组装结果
-    res <- c(
-        Offspring_Mean = mean_os,
-        Father_Mean    = mean_fs,
-        Mother_Mean    = mean_ms,
-        # 顺便计算一下该集合的 SNP 数量
-        Count          = length(vals_os)
-    )
+  # 4. 组装结果
+  res <- c(
+    Offspring_Mean = mean_os,
+    Father_Mean = mean_fs,
+    Mother_Mean = mean_ms,
+    # 顺便计算一下该集合的 SNP 数量
+    Count = length(vals_os)
+  )
 
-    return(res)
+  return(res)
 }
 
 library(ggplot2)
 
 plot_dist <- function(theta_list, role_name = "Effect", trim_percent = 0.05) {
-    # theta_list: 包含比值数据的列表或向量
-    # role_name: 角色名称 (用于标题，如 "Father", "Mother")
-    # trim_percent: 切除比例，0.05 表示去掉头部 2.5% 和尾部 2.5%
+  # theta_list: 包含比值数据的列表或向量
+  # role_name: 角色名称 (用于标题，如 "Father", "Mother")
+  # trim_percent: 切除比例，0.05 表示去掉头部 2.5% 和尾部 2.5%
 
-    # 1. 数据清洗
-    vals <- unlist(theta_list)
-    vals <- vals[is.finite(vals)] # 去除 NA, Inf, NaN
+  # 1. 数据清洗
+  vals <- unlist(theta_list)
+  vals <- vals[is.finite(vals)] # 去除 NA, Inf, NaN
 
-    total_n <- length(vals)
+  total_n <- length(vals)
 
-    # 2. 计算分位数边界
-    # 下界 (例如 2.5%)
-    lower_bound <- quantile(vals, probs = trim_percent / 2, na.rm = TRUE)
-    # 上界 (例如 97.5%)
-    upper_bound <- quantile(vals, probs = 1 - (trim_percent / 2), na.rm = TRUE)
+  # 2. 计算分位数边界
+  # 下界 (例如 2.5%)
+  lower_bound <- quantile(vals, probs = trim_percent / 2, na.rm = TRUE)
+  # 上界 (例如 97.5%)
+  upper_bound <- quantile(vals, probs = 1 - (trim_percent / 2), na.rm = TRUE)
 
-    # 3. 剔除极端值
-    clean_vals <- vals[vals >= lower_bound & vals <= upper_bound]
-    removed_n <- total_n - length(clean_vals)
+  # 3. 剔除极端值
+  clean_vals <- vals[vals >= lower_bound & vals <= upper_bound]
+  removed_n <- total_n - length(clean_vals)
 
-    # 4. 绘图
-    df <- data.frame(Theta = clean_vals)
+  # 4. 绘图
+  df <- data.frame(Theta = clean_vals)
 
-    mean_val <- mean(clean_vals)
-    sd_val <- sd(clean_vals)
+  mean_val <- mean(clean_vals)
+  sd_val <- sd(clean_vals)
 
-    p <- ggplot(df, aes(x = Theta)) +
-        # 直方图背景
-        geom_histogram(aes(y = ..density..), bins = 40, fill = "lightblue", color = "white", alpha = 0.6) +
-        # 密度曲线
-        geom_density(color = "darkblue", size = 1) +
-        # 0 线 (参考线)
-        geom_vline(xintercept = 0, color = "red", linetype = "dashed", size = 0.8) +
-        # 均值线
-        geom_vline(xintercept = mean_val, color = "black", linetype = "dotted", size = 0.8) +
-        labs(
-            title = paste("Distribution of", role_name, "Estimates"),
-            subtitle = sprintf(
-                "Trimmed top/bottom %.1f%% | Mean=%.3f, SD=%.3f | Range: [%.2f, %.2f]",
-                (trim_percent / 2) * 100, mean_val, sd_val, lower_bound, upper_bound
-            ),
-            x = expression(hat(theta) ~ (beta[out] / beta[exp])),
-            y = "Density"
-        ) +
-        theme_minimal() +
-        theme(plot.title = element_text(face = "bold"))
+  p <- ggplot(df, aes(x = Theta)) +
+    # 直方图背景
+    geom_histogram(aes(y = ..density..), bins = 40, fill = "lightblue", color = "white", alpha = 0.6) +
+    # 密度曲线
+    geom_density(color = "darkblue", size = 1) +
+    # 0 线 (参考线)
+    geom_vline(xintercept = 0, color = "red", linetype = "dashed", size = 0.8) +
+    # 均值线
+    geom_vline(xintercept = mean_val, color = "black", linetype = "dotted", size = 0.8) +
+    labs(
+      title = paste("Distribution of", role_name, "Estimates"),
+      subtitle = sprintf(
+        "Trimmed top/bottom %.1f%% | Mean=%.3f, SD=%.3f | Range: [%.2f, %.2f]",
+        (trim_percent / 2) * 100, mean_val, sd_val, lower_bound, upper_bound
+      ),
+      x = expression(hat(theta) ~ (beta[out] / beta[exp])),
+      y = "Density"
+    ) +
+    theme_minimal() +
+    theme(plot.title = element_text(face = "bold"))
 
-    print(p)
+  print(p)
 }
 
 
@@ -195,11 +197,11 @@ plot_dist <- function(theta_list, role_name = "Effect", trim_percent = 0.05) {
 test <- summarize_sim_rds(hashes)
 
 
-a <- test[[3]]
+a <- test[[2]]
 plot_dist(a$a_theta_point)
 plot_dist(a$b_theta_point)
 plot_dist(a$c_theta_point)
-plot_box(a$a_theta_point, a$b_theta_point, a$c_theta_point)
+plot_box(a$a_theta_point, a$c_theta_point)
 
 
 a_pvalue <- mean(a$b_theta_point - a$a_theta_point)
@@ -213,44 +215,44 @@ mean(na.omit(a$c_pvalue < 0.05))
 
 
 method_names <- c(
-    "a" = "MRcML-family-MA",
-    "b" = "MRcML-family-MA-DP",
-    "c" = "MRcML-F",
-    "d" = "MR-IVW-F",
-    "e" = "MR-Egger-F",
-    "f" = "MR-lasso-F",
-    "g" = "MRcML",
-    "h" = "MR-IVW",
-    "i" = "MR-Egger",
-    "j" = "MR-lasso"
+  "a" = "MRcML-family-MA",
+  "b" = "MRcML-family-MA-DP",
+  "c" = "MRcML-F",
+  "d" = "MR-IVW-F",
+  "e" = "MR-Egger-F",
+  "f" = "MR-lasso-F",
+  "g" = "MRcML",
+  "h" = "MR-IVW",
+  "i" = "MR-Egger",
+  "j" = "MR-lasso"
 )
 # —— 线型（linetype）：6 种够用，循环复用 ——
 linetype_vals <- c(
-    "MRcML-family-MA" = "solid",
-    "MRcML-family-MA-DP" = "dashed",
-    "MRcML-F" = "dotted",
-    "MR-IVW-F" = "dotdash",
-    "MR-Egger-F" = "longdash",
-    "MR-lasso-F" = "twodash",
-    "MRcML" = "solid",
-    "MR-IVW" = "dashed",
-    "MR-Egger" = "dotted",
-    "MR-lasso" = "dotdash"
+  "MRcML-family-MA" = "solid",
+  "MRcML-family-MA-DP" = "dashed",
+  "MRcML-F" = "dotted",
+  "MR-IVW-F" = "dotdash",
+  "MR-Egger-F" = "longdash",
+  "MR-lasso-F" = "twodash",
+  "MRcML" = "solid",
+  "MR-IVW" = "dashed",
+  "MR-Egger" = "dotted",
+  "MR-lasso" = "dotdash"
 )
 
 # —— 点形（shape）：优先实心/可填充，兼顾区分度 ——
 # 16,17,15,18,19 实心；21–25 可填充（支持 fill）
 shape_vals <- c(
-    "MRcML-family-MA" = 16,
-    "MRcML-family-MA-DP" = 17,
-    "MRcML-F" = 15,
-    "MR-IVW-F" = 18,
-    "MR-Egger-F" = 19,
-    "MR-lasso-F" = 21,
-    "MRcML" = 22,
-    "MR-IVW" = 23,
-    "MR-Egger" = 24,
-    "MR-lasso" = 25
+  "MRcML-family-MA" = 16,
+  "MRcML-family-MA-DP" = 17,
+  "MRcML-F" = 15,
+  "MR-IVW-F" = 18,
+  "MR-Egger-F" = 19,
+  "MR-lasso-F" = 21,
+  "MRcML" = 22,
+  "MR-IVW" = 23,
+  "MR-Egger" = 24,
+  "MR-lasso" = 25
 )
 
 run_extreme_invalidity_pipeline <- function(
@@ -289,174 +291,174 @@ run_extreme_invalidity_pipeline <- function(
   pdf_file = "极端情况有间接遗传效应.pdf",
   alpha_level = 0.05
 ) {
-    # ---------- helper: run one scenario ----------
-    run_one_scenario <- function(pi_valid_ms_val,
-                                 pi_valid_fs_val,
-                                 pi_valid_os_val,
-                                 panel_title) {
-        # 1) define varying params for this scenario
-        varying_params <- list(
-            n = c(n_val),
-            beta_exp_to_out = beta_grid,
-            gamma_mu_fs = c(gamma_mu_fs_val),
-            gamma_mu_ms = c(gamma_mu_ms_val),
-            pi_valid_ms = c(pi_valid_ms_val),
-            pi_valid_fs = c(pi_valid_fs_val),
-            pi_valid_os = c(pi_valid_os_val),
-            alpha_fs_mu = c(alpha_fs_mu_val),
-            alpha_ms_mu = c(alpha_ms_mu_val)
-        )
+  # ---------- helper: run one scenario ----------
+  run_one_scenario <- function(pi_valid_ms_val,
+                               pi_valid_fs_val,
+                               pi_valid_os_val,
+                               panel_title) {
+    # 1) define varying params for this scenario
+    varying_params <- list(
+      n = c(n_val),
+      beta_exp_to_out = beta_grid,
+      gamma_mu_fs = c(gamma_mu_fs_val),
+      gamma_mu_ms = c(gamma_mu_ms_val),
+      pi_valid_ms = c(pi_valid_ms_val),
+      pi_valid_fs = c(pi_valid_fs_val),
+      pi_valid_os = c(pi_valid_os_val),
+      alpha_fs_mu = c(alpha_fs_mu_val),
+      alpha_ms_mu = c(alpha_ms_mu_val)
+    )
 
-        # 2) expand param combos
-        param_list <- create_param_combinations_v2(
-            base_params_10,
-            varying_params,
-            constraints = constraints_valid
-        )
+    # 2) expand param combos
+    param_list <- create_param_combinations_v2(
+      base_params_10,
+      varying_params,
+      constraints = constraints_valid
+    )
 
-        # 3) preload (so each worker knows which single-run sim to call)
-        set_triplet_preload(
-            sim_function_name = "triplet_family_simulation_once_robust_new",
-            preload_scripts = c("统计模拟/MR 模拟（单次）.R"),
-            rep_index_arg = NULL
-        )
+    # 3) preload (so each worker knows which single-run sim to call)
+    set_triplet_preload(
+      sim_function_name = "triplet_family_simulation_once_robust_new",
+      preload_scripts = c("统计模拟/MR 模拟（单次）.R"),
+      rep_index_arg = NULL
+    )
 
-        # 4) run the batch of simulations for all combinations in param_list
-        hashes <- run_parallel_simulations_v2(
-            param_list = param_list,
-            n_replications = n_replications,
-            output_dir = output_dir,
-            mini_batch_size = mini_batch_size,
-            max_cores_per_batch = max_cores_per_batch,
-            save_frequency = save_frequency,
-            memory_limit_mb = memory_limit_mb
-        )
+    # 4) run the batch of simulations for all combinations in param_list
+    hashes <- run_parallel_simulations_v2(
+      param_list = param_list,
+      n_replications = n_replications,
+      output_dir = output_dir,
+      mini_batch_size = mini_batch_size,
+      max_cores_per_batch = max_cores_per_batch,
+      save_frequency = save_frequency,
+      memory_limit_mb = memory_limit_mb
+    )
 
-        # 5) summarize
-        summary_df <- summarize_sim_rds(hashes)
+    # 5) summarize
+    summary_df <- summarize_sim_rds(hashes)
 
-        # 6) compute rejection curve
-        ref_df <- compute_rejection_curve(
-            summary_df,
-            alpha = alpha_level,
-            true_values = beta_grid,
-            scenario_labels = beta_grid
-        )
+    # 6) compute rejection curve
+    ref_df <- compute_rejection_curve(
+      summary_df,
+      alpha = alpha_level,
+      true_values = beta_grid,
+      scenario_labels = beta_grid
+    )
 
-        # 7) make the plot
-        p_obj <- plot_rejection_curve(
-            ref_df,
-            method_names = method_names,
-            colors = colors_new,
-            title = panel_title,
-            blue_methods = blue_methods,
-            point_size = point_size,
-            point_stroke = point_stroke,
-            linetype_vals = linetype_vals,
-            shape_vals = shape_vals,
-            line_alpha = line_alpha,
-            point_alpha = point_alpha,
-            ribbon_alpha = ribbon_alpha,
-            legend_title = legend_title
-        )
+    # 7) make the plot
+    p_obj <- plot_rejection_curve(
+      ref_df,
+      method_names = method_names,
+      colors = colors_new,
+      title = panel_title,
+      blue_methods = blue_methods,
+      point_size = point_size,
+      point_stroke = point_stroke,
+      linetype_vals = linetype_vals,
+      shape_vals = shape_vals,
+      line_alpha = line_alpha,
+      point_alpha = point_alpha,
+      ribbon_alpha = ribbon_alpha,
+      legend_title = legend_title
+    )
 
-        # 有些实现会返回 list(plot=..., data=...)
-        if (inherits(p_obj, "ggplot")) {
-            plt <- p_obj
-        } else if (is.list(p_obj) && !is.null(p_obj$plot)) {
-            plt <- p_obj$plot
-        } else {
-            plt <- p_obj
-        }
-
-        list(
-            param_list = param_list,
-            summary_df = summary_df,
-            ref_df = ref_df,
-            plot_object = plt
-        )
+    # 有些实现会返回 list(plot=..., data=...)
+    if (inherits(p_obj, "ggplot")) {
+      plt <- p_obj
+    } else if (is.list(p_obj) && !is.null(p_obj$plot)) {
+      plt <- p_obj$plot
+    } else {
+      plt <- p_obj
     }
 
-    # ---------- run the 3 scenarios ----------
-    # 1. 双亲 & 子代 全都 50% invalid
-    res_both <- run_one_scenario(
-        pi_valid_ms_val = 0.5,
-        pi_valid_fs_val = 0.5,
-        pi_valid_os_val = 0.5,
-        panel_title = "50% invalid (both), n = 10000"
+    list(
+      param_list = param_list,
+      summary_df = summary_df,
+      ref_df = ref_df,
+      plot_object = plt
     )
+  }
 
-    # 2. 父母全valid, 子代50% invalid
-    res_offspring <- run_one_scenario(
-        pi_valid_ms_val = 1,
-        pi_valid_fs_val = 1,
-        pi_valid_os_val = 0.5,
-        panel_title = "50% invalid (offspring), n = 10000"
-    )
+  # ---------- run the 3 scenarios ----------
+  # 1. 双亲 & 子代 全都 50% invalid
+  res_both <- run_one_scenario(
+    pi_valid_ms_val = 0.5,
+    pi_valid_fs_val = 0.5,
+    pi_valid_os_val = 0.5,
+    panel_title = "50% invalid (both), n = 10000"
+  )
 
-    # 3. 子代全valid, 父母各50% invalid
-    res_parent <- run_one_scenario(
-        pi_valid_ms_val = 0.5,
-        pi_valid_fs_val = 0.5,
-        pi_valid_os_val = 1,
-        panel_title = "50% invalid (parent), n = 10000"
-    )
+  # 2. 父母全valid, 子代50% invalid
+  res_offspring <- run_one_scenario(
+    pi_valid_ms_val = 1,
+    pi_valid_fs_val = 1,
+    pi_valid_os_val = 0.5,
+    panel_title = "50% invalid (offspring), n = 10000"
+  )
 
-    # ---------- safety check ----------
-    # helper
-    is_plot <- function(x) inherits(x, c("ggplot", "patchwork"))
-    if (!is_plot(res_both$plot_object)) stop("res_both$plot_object 不是 plot")
-    if (!is_plot(res_offspring$plot_object)) stop("res_offspring$plot_object 不是 plot")
-    if (!is_plot(res_parent$plot_object)) stop("res_parent$plot_object 不是 plot")
+  # 3. 子代全valid, 父母各50% invalid
+  res_parent <- run_one_scenario(
+    pi_valid_ms_val = 0.5,
+    pi_valid_fs_val = 0.5,
+    pi_valid_os_val = 1,
+    panel_title = "50% invalid (parent), n = 10000"
+  )
 
-    # ---------- combine with patchwork ----------
-    if (!requireNamespace("patchwork", quietly = TRUE)) {
-        stop("需要安装 patchwork")
-    }
-    if (!requireNamespace("ggplot2", quietly = TRUE)) {
-        stop("需要安装 ggplot2")
-    }
+  # ---------- safety check ----------
+  # helper
+  is_plot <- function(x) inherits(x, c("ggplot", "patchwork"))
+  if (!is_plot(res_both$plot_object)) stop("res_both$plot_object 不是 plot")
+  if (!is_plot(res_offspring$plot_object)) stop("res_offspring$plot_object 不是 plot")
+  if (!is_plot(res_parent$plot_object)) stop("res_parent$plot_object 不是 plot")
 
-    library(ggplot2)
-    library(patchwork)
+  # ---------- combine with patchwork ----------
+  if (!requireNamespace("patchwork", quietly = TRUE)) {
+    stop("需要安装 patchwork")
+  }
+  if (!requireNamespace("ggplot2", quietly = TRUE)) {
+    stop("需要安装 ggplot2")
+  }
 
-    combined_plot <-
-        patchwork::wrap_plots(
-            list(
-                res_both$plot_object + theme(legend.position = "bottom"),
-                res_offspring$plot_object + theme(legend.position = "bottom"),
-                res_parent$plot_object + theme(legend.position = "bottom")
-            ),
-            ncol = 1,
-            guides = "collect"
-        ) +
-            plot_annotation(tag_levels = tag_levels) &
-            theme(
-                legend.position = "bottom",
-                plot.tag = element_text(face = "bold", size = 12),
-                plot.tag.position = c(0, 1)
-            )
+  library(ggplot2)
+  library(patchwork)
 
-    # ---------- save ----------
-    ggsave(
-        filename = pdf_file,
-        plot = combined_plot,
-        width = a4_width_mm,
-        height = a4_height_mm,
-        units = "mm",
-        device = "pdf" # or cairo_pdf if you want
-    )
+  combined_plot <-
+    patchwork::wrap_plots(
+      list(
+        res_both$plot_object + theme(legend.position = "bottom"),
+        res_offspring$plot_object + theme(legend.position = "bottom"),
+        res_parent$plot_object + theme(legend.position = "bottom")
+      ),
+      ncol = 1,
+      guides = "collect"
+    ) +
+      plot_annotation(tag_levels = tag_levels) &
+      theme(
+        legend.position = "bottom",
+        plot.tag = element_text(face = "bold", size = 12),
+        plot.tag.position = c(0, 1)
+      )
 
-    # ---------- return everything ----------
-    invisible(list(
-        scenario_results = list(
-            both = res_both,
-            offspring = res_offspring,
-            parent = res_parent
-        ),
-        combined_plot = combined_plot,
-        pdf_file = pdf_file
-    ))
+  # ---------- save ----------
+  ggsave(
+    filename = pdf_file,
+    plot = combined_plot,
+    width = a4_width_mm,
+    height = a4_height_mm,
+    units = "mm",
+    device = "pdf" # or cairo_pdf if you want
+  )
+
+  # ---------- return everything ----------
+  invisible(list(
+    scenario_results = list(
+      both = res_both,
+      offspring = res_offspring,
+      parent = res_parent
+    ),
+    combined_plot = combined_plot,
+    pdf_file = pdf_file
+  ))
 }
 
 
@@ -473,90 +475,90 @@ run_sim_and_plot <- function(
   constraints = constraints_valid,
   method_map = method_names # 确保 method_names 在环境中已定义
 ) {
-    # A. 合并参数：将本次更新的参数覆盖基础参数
-    # 注意：这里假设 varying_params_update 里的值已经是 list 格式
-    # 如果传入的是完整 list，直接用即可；如果需要 merge，请根据您的 create_param 函数调整
+  # A. 合并参数：将本次更新的参数覆盖基础参数
+  # 注意：这里假设 varying_params_update 里的值已经是 list 格式
+  # 如果传入的是完整 list，直接用即可；如果需要 merge，请根据您的 create_param 函数调整
 
-    # 生成参数组合
-    param_list <- create_param_combinations_v2(
-        base_params,
-        varying_params_update,
-        constraints = constraints
-    )
+  # 生成参数组合
+  param_list <- create_param_combinations_v2(
+    base_params,
+    varying_params_update,
+    constraints = constraints
+  )
 
-    # B. 预加载配置 (保持原有逻辑)
-    set_triplet_preload(
-        sim_function_name = "triplet_family_simulation_once_robust_new",
-        preload_scripts = c("统计模拟/MR 模拟（单次）.R"),
-        rep_index_arg = NULL
-    )
+  # B. 预加载配置 (保持原有逻辑)
+  set_triplet_preload(
+    sim_function_name = "triplet_family_simulation_once_robust_new",
+    preload_scripts = c("统计模拟/MR 模拟（单次）.R"),
+    rep_index_arg = NULL
+  )
 
-    # C. 运行模拟 (包含缓存机制)
-    hashes <- run_parallel_simulations_v2(
-        param_list = param_list,
-        n_replications = 700,
-        output_dir = output_dir,
-        mini_batch_size = 50,
-        max_cores_per_batch = 11,
-        save_frequency = 3,
-        memory_limit_mb = 16000
-    )
+  # C. 运行模拟 (包含缓存机制)
+  hashes <- run_parallel_simulations_v2(
+    param_list = param_list,
+    n_replications = 700,
+    output_dir = output_dir,
+    mini_batch_size = 50,
+    max_cores_per_batch = 11,
+    save_frequency = 3,
+    memory_limit_mb = 16000
+  )
 
-    # D. 汇总结果
-    test_res <- summarize_sim_rds(hashes)
+  # D. 汇总结果
+  test_res <- summarize_sim_rds(hashes)
 
-    # E. 计算拒绝率
-    ref_res <- compute_rejection_curve(test_res,
-        alpha = 0.05,
-        true_values = c(-0.2, -0.1, 0, 0.1, 0.2),
-        scenario_labels = c(-0.2, -0.1, 0, 0.1, 0.2)
-    )
+  # E. 计算拒绝率
+  ref_res <- compute_rejection_curve(test_res,
+                                     alpha = 0.05,
+                                     true_values = c(-0.2, -0.1, 0, 0.1, 0.2),
+                                     scenario_labels = c(-0.2, -0.1, 0, 0.1, 0.2)
+  )
 
-    # F. 绘图
-    p <- plot_rejection_curve_clean(
-        rejection_df = ref_res,
-        highlight_method = "MRcML-family-MA-DP", # 主角
-        blue_methods = c("MRcML-family-MA", "MRcML-family-MA-DP"), # 蓝色组
-        blue_base = "#4989aa",
-        pink_base = "#da778d",
-        method_names = method_map,
-        title = plot_title
-    )
+  # F. 绘图
+  p <- plot_rejection_curve_clean(
+    rejection_df = ref_res,
+    highlight_method = "MRcML-family-MA-DP",                   # 主角
+    blue_methods = c("MRcML-family-MA", "MRcML-family-MA-DP"), # 蓝色组
+    blue_base = "#4989aa",
+    pink_base = "#da778d",
+    method_names = method_map,
+    title = plot_title
+  )
 
-    # 提取 ggplot 对象 (兼容返回 list 或 plot 的情况)
-    if (!inherits(p, "ggplot")) p <- p$plot
+  # 提取 ggplot 对象 (兼容返回 list 或 plot 的情况)
+  if (!inherits(p, "ggplot")) p <- p$plot
 
-    return(p)
+  return(p)
 }
 
 
 # 提取公共参数，减少重复
 common_params <- list(
-    n = c(10005),
-    beta_exp_to_out = c(-0.2, -0.1, 0, 0.1, 0.2),
-    assortative_mating_strength = c(0.0001),
-    alpha_ms_mu = c(0), alpha_fs_mu = c(0), alpha_os_mu = c(0),
-    rho_inside_ms = c(0.6), rho_inside_fs = c(0.6), rho_inside_os = c(0.6),
-    alpha_fs_sd = c(0.5), alpha_os_sd = c(0.5), alpha_ms_sd = c(0.5),
-    q = 1 / 3
+  n = c(10005),
+  beta_exp_to_out = c(-0.2, -0.1, 0, 0.1, 0.2),
+  assortative_mating_strength = c(0.0001),
+  alpha_ms_mu = c(0), alpha_fs_mu = c(0), alpha_os_mu = c(0),
+  rho_inside_ms = c(0.6), rho_inside_fs = c(0.6), rho_inside_os = c(0.6),
+  alpha_fs_sd = c(0.5), alpha_os_sd = c(0.5), alpha_ms_sd = c(0.5),
+  q = 1 / 3
 )
 
 # 场景 A1: 两个都无效 (Both Invalid) - Indirect
 params_A1 <- c(common_params, list(
-    gamma_mu_fs = c(0.07), gamma_mu_ms = c(0.1), # 有间接效应
-    pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(0.5) # 全部 50% 有效
+  gamma_mu_fs = c(0.07), gamma_mu_ms = c(0.1),                     # 有间接效应
+  pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(0.5) # 全部 50% 有效
 ))
 
 # 场景 A2: 后代无效 (Offspring Invalid) - Indirect
 params_A2 <- c(common_params, list(
-    gamma_mu_fs = c(0.07), gamma_mu_ms = c(0.1),
-    pi_valid_ms = c(1), pi_valid_fs = c(1), pi_valid_os = c(0.5) # 父母完全有效，后代 50%
+  gamma_mu_fs = c(0.07), gamma_mu_ms = c(0.1),
+  pi_valid_ms = c(1), pi_valid_fs = c(1), pi_valid_os = c(0.5) # 父母完全有效，后代 50%
 ))
 
 # 场景 A3: 父母无效 (Parents Invalid) - Indirect
 params_A3 <- c(common_params, list(
-    gamma_mu_fs = c(0.07), gamma_mu_ms = c(0.1),
-    pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(1) # 父母 50%，后代完全有效
+  gamma_mu_fs = c(0.07), gamma_mu_ms = c(0.1),
+  pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(1) # 父母 50%，后代完全有效
 ))
 
 # --- 批量运行 A 组 ---
@@ -566,32 +568,32 @@ plot_A3 <- run_sim_and_plot(params_A3, "50% Invalid Instruments (Parents)")
 
 # --- 拼图与保存 A 组 ---
 combined_plot_A <- patchwork::wrap_plots(list(
-    plot_A1 + theme(legend.position = "bottom"),
-    plot_A2 + theme(legend.position = "bottom"),
-    plot_A3 + theme(legend.position = "bottom")
+  plot_A1 + theme(legend.position = "bottom"),
+  plot_A2 + theme(legend.position = "bottom"),
+  plot_A3 + theme(legend.position = "bottom")
 ), ncol = 1, guides = "collect") +
-    plot_annotation(tag_levels = "A") &
-    theme(legend.position = "bottom", plot.tag = element_text(face = "bold"))
+  plot_annotation(tag_levels = "A") &
+  theme(legend.position = "bottom", plot.tag = element_text(face = "bold"))
 
 ggsave("极端情况有间接遗传效应.pdf", combined_plot_A, width = 210, height = 297, units = "mm")
 
 
 # 场景 B1: 两个都无效 (Both Invalid) - No Indirect
 params_B1 <- c(common_params, list(
-    gamma_mu_fs = c(0), gamma_mu_ms = c(0), # 无间接效应
-    pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(0.5)
+  gamma_mu_fs = c(0), gamma_mu_ms = c(0), # 无间接效应
+  pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(0.5)
 ))
 
 # 场景 B2: 后代无效 (Offspring Invalid) - No Indirect
 params_B2 <- c(common_params, list(
-    gamma_mu_fs = c(0), gamma_mu_ms = c(0),
-    pi_valid_ms = c(1), pi_valid_fs = c(1), pi_valid_os = c(0.5)
+  gamma_mu_fs = c(0), gamma_mu_ms = c(0),
+  pi_valid_ms = c(1), pi_valid_fs = c(1), pi_valid_os = c(0.5)
 ))
 
 # 场景 B3: 父母无效 (Parents Invalid) - No Indirect
 params_B3 <- c(common_params, list(
-    gamma_mu_fs = c(0), gamma_mu_ms = c(0),
-    pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(1) # 父母 50%，后代有效
+  gamma_mu_fs = c(0), gamma_mu_ms = c(0),
+  pi_valid_ms = c(0.5), pi_valid_fs = c(0.5), pi_valid_os = c(1) # 父母 50%，后代有效
 ))
 
 # --- 批量运行 B 组 ---
@@ -602,11 +604,11 @@ plot_B3 <- run_sim_and_plot(params_B3, "50% Invalid Instruments (Parents)")
 
 # --- 拼图与保存 B 组 ---
 combined_plot_B <- patchwork::wrap_plots(list(
-    plot_B1 + theme(legend.position = "bottom"),
-    plot_B2 + theme(legend.position = "bottom"),
-    plot_B3 + theme(legend.position = "bottom")
+  plot_B1 + theme(legend.position = "bottom"),
+  plot_B2 + theme(legend.position = "bottom"),
+  plot_B3 + theme(legend.position = "bottom")
 ), ncol = 1, guides = "collect") +
-    plot_annotation(tag_levels = "A") &
-    theme(legend.position = "bottom", plot.tag = element_text(face = "bold"))
+  plot_annotation(tag_levels = "A") &
+  theme(legend.position = "bottom", plot.tag = element_text(face = "bold"))
 
 ggsave("极端情况没有间接遗传效应.pdf", combined_plot_B, width = 210, height = 297, units = "mm")

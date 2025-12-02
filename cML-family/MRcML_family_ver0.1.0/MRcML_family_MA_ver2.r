@@ -1,11 +1,5 @@
 # 载入编译后的 C++ 函数
-Rcpp::sourceCpp("cML-family/cML-family-new/MRcML_family_MA_ver2.cpp")
-
-# ---------------------------------------------------------------
-# 辅助函数：将 List of Matrices 转换为 适合 Rcpp Field 的结构
-# 在 RcppArmadillo 中，R 的 List(matrix, matrix) 自动映射为 field<mat>
-# 只要保证 list 里全是 matrix 即可
-# ---------------------------------------------------------------
+Rcpp::sourceCpp("cML-family/MRcML_family_ver0.1.0/MRcML_family_MA_ver2.1.cpp")
 
 cml_family_new_fast <- function(
   a_values,
@@ -73,9 +67,7 @@ cml_family_new_fast <- function(
     )
 }
 
-# ---------------------------------------------------------------
-# 高速 DP/Bootstrap 函数
-# ---------------------------------------------------------------
+
 MRcML_family_dp_fast <- function(
   a_values,
   b_values,

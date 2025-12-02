@@ -1,4 +1,4 @@
-ribrar(ggplot2)
+library(ggplot2)
 library(dplyr)
 library(stringr)
 library(patchwork)
@@ -359,23 +359,23 @@ create_grouped_type1_power_plot <- function(
 
   # 组合成长表
   type1_df <- transform(stats_type1,
-    Metric = factor("Type I Error", levels = lvl_vec),
-    Value = as.numeric(RejectRate),
-    Lower = as.numeric(CI_Low),
-    Upper = as.numeric(CI_High)
+                        Metric = factor("Type I Error", levels = lvl_vec),
+                        Value = as.numeric(RejectRate),
+                        Lower = as.numeric(CI_Low),
+                        Upper = as.numeric(CI_High)
   )
   power1_df <- transform(stats_power1,
-    Metric = factor(p1_label, levels = lvl_vec),
-    Value = as.numeric(RejectRate),
-    Lower = as.numeric(CI_Low),
-    Upper = as.numeric(CI_High)
+                         Metric = factor(p1_label, levels = lvl_vec),
+                         Value = as.numeric(RejectRate),
+                         Lower = as.numeric(CI_Low),
+                         Upper = as.numeric(CI_High)
   )
   if (has_power2) {
     power2_df <- transform(stats_power2,
-      Metric = factor(p2_label, levels = lvl_vec),
-      Value = as.numeric(RejectRate),
-      Lower = as.numeric(CI_Low),
-      Upper = as.numeric(CI_High)
+                           Metric = factor(p2_label, levels = lvl_vec),
+                           Value = as.numeric(RejectRate),
+                           Lower = as.numeric(CI_Low),
+                           Upper = as.numeric(CI_High)
     )
     plot_df <- rbind(type1_df, power1_df, power2_df)
   } else {
@@ -441,74 +441,74 @@ create_grouped_type1_power_plot <- function(
     ggplot2::aes(x = Method_Name, y = Value, fill = FillKey)
   ) +
     ggplot2::geom_col(position = dodge, width = bar_width, show.legend = TRUE) +
-    {
-      if (draw_ci) {
-        ggplot2::geom_errorbar(ggplot2::aes(ymin = Lower, ymax = Upper),
-          position = dodge, width = ci_width, linewidth = ci_linewidth
-        )
-      }
-    } +
-    {
-      if (show_accept_region) {
-        ggplot2::geom_errorbar(
-          data = subset(plot_df, Metric == "Type I Error" &
-            is.finite(Accept_Low) &
-            is.finite(Accept_High)),
-          ggplot2::aes(ymin = Accept_Low, ymax = Accept_High),
-          position = dodge, width = ci_width, linewidth = accept_linewidth,
-          linetype = "longdash", color = "black"
-        )
-      }
-    } +
-    {
-      if (isTRUE(show_labels)) {
-        ggplot2::geom_text(ggplot2::aes(label = label_str),
-          position = dodge, vjust = -0.35, size = text_size
-        )
-      }
-    } +
-    {
-      # —— 固定图例顺序：第一排蓝（__A），第二排粉（__Other）——
-      metric_lvls <- levels(plot_df$Metric) # c("Type I Error", power1, power2)
-      fill_levels_blue <- paste0(metric_lvls, "__A") # 蓝排：Type I, power1, power2
-      fill_levels_pink <- paste0(metric_lvls, "__Other") # 粉排：Type I, power1, power2
-      fill_levels <- c(fill_levels_blue, fill_levels_pink)
-
-      # 可选：标签是否加后缀（同名会显示两次没问题）
-      labels_all <- c(metric_lvls, metric_lvls) # 或 c(paste0(metric_lvls,"（蓝）"), paste0(metric_lvls,"（粉）"))
-
-      # 关键：把 FillKey 设为 factor 并锁定顺序（也影响柱子并列顺序）
-      plot_df$FillKey <- factor(plot_df$FillKey, levels = fill_levels)
-
-      ggplot2::scale_fill_manual(
-        values = fill_vals,
-        limits = fill_levels, # 决定顺序
-        breaks = fill_levels, # 全部显示（蓝排在前，粉排在后）
-        labels = labels_all,
-        guide = ggplot2::guide_legend(title = NULL, nrow = 2, byrow = TRUE)
-        # 如需让方块更清晰，可加：override.aes = list(colour = "grey40")
+  {
+    if (draw_ci) {
+      ggplot2::geom_errorbar(ggplot2::aes(ymin = Lower, ymax = Upper),
+                             position = dodge, width = ci_width, linewidth = ci_linewidth
       )
-    } +
+    }
+  } +
+  {
+    if (show_accept_region) {
+      ggplot2::geom_errorbar(
+        data = subset(plot_df, Metric == "Type I Error" &
+          is.finite(Accept_Low) &
+          is.finite(Accept_High)),
+        ggplot2::aes(ymin = Accept_Low, ymax = Accept_High),
+        position = dodge, width = ci_width, linewidth = accept_linewidth,
+        linetype = "longdash", color = "black"
+      )
+    }
+  } +
+  {
+    if (isTRUE(show_labels)) {
+      ggplot2::geom_text(ggplot2::aes(label = label_str),
+                         position = dodge, vjust = -0.35, size = text_size
+      )
+    }
+  } +
+  {
+    # —— 固定图例顺序：第一排蓝（__A），第二排粉（__Other）——
+    metric_lvls <- levels(plot_df$Metric) # c("Type I Error", power1, power2)
+    fill_levels_blue <- paste0(metric_lvls, "__A") # 蓝排：Type I, power1, power2
+    fill_levels_pink <- paste0(metric_lvls, "__Other") # 粉排：Type I, power1, power2
+    fill_levels <- c(fill_levels_blue, fill_levels_pink)
+
+    # 可选：标签是否加后缀（同名会显示两次没问题）
+    labels_all <- c(metric_lvls, metric_lvls) # 或 c(paste0(metric_lvls,"（蓝）"), paste0(metric_lvls,"（粉）"))
+
+    # 关键：把 FillKey 设为 factor 并锁定顺序（也影响柱子并列顺序）
+    plot_df$FillKey <- factor(plot_df$FillKey, levels = fill_levels)
+
+    ggplot2::scale_fill_manual(
+      values = fill_vals,
+      limits = fill_levels, # 决定顺序
+      breaks = fill_levels, # 全部显示（蓝排在前，粉排在后）
+      labels = labels_all,
+      guide = ggplot2::guide_legend(title = NULL, nrow = 2, byrow = TRUE)
+      # 如需让方块更清晰，可加：override.aes = list(colour = "grey40")
+    )
+  } +
     ggplot2::scale_y_continuous(
       limits = y_limits,
       expand = ggplot2::expansion(mult = c(0, 0.05))
     ) +
-    {
-      if (!is.null(reference_line_type1) && is.finite(reference_line_type1)) {
-        ggplot2::geom_hline(
-          yintercept = reference_line_type1,
-          linetype = "dashed", color = "black", linewidth = 0.6
-        )
-      }
-    } +
-    {
-      if (!is.null(reference_line_power) && is.finite(reference_line_power)) {
-        ggplot2::geom_hline(
-          yintercept = reference_line_power,
-          linetype = "dotted", color = "black", linewidth = 0.6
-        )
-      }
-    } +
+  {
+    if (!is.null(reference_line_type1) && is.finite(reference_line_type1)) {
+      ggplot2::geom_hline(
+        yintercept = reference_line_type1,
+        linetype = "dashed", color = "black", linewidth = 0.6
+      )
+    }
+  } +
+  {
+    if (!is.null(reference_line_power) && is.finite(reference_line_power)) {
+      ggplot2::geom_hline(
+        yintercept = reference_line_power,
+        linetype = "dotted", color = "black", linewidth = 0.6
+      )
+    }
+  } +
     ggplot2::labs(title = title, subtitle = subtitle, x = NULL, y = NULL) +
     ggplot2::scale_x_discrete(drop = FALSE) +
     ggplot2::coord_cartesian(clip = "off") +
@@ -562,6 +562,7 @@ create_grouped_type1_power_plot <- function(
   }
   out
 }
+
 create_grouped_type1_power_plot <- function(
   df_list_type1,
   df_list_power1,
@@ -716,12 +717,12 @@ create_grouped_type1_power_plot <- function(
   has_power2 <- !is.null(df_list_power2)
 
   stats_type1 <- compute_stats(df_type1,
-    method_names, alpha,
-    with_accept = TRUE, ci_level = ci_level
+                               method_names, alpha,
+                               with_accept = TRUE, ci_level = ci_level
   )
   stats_power1 <- compute_stats(df_power1,
-    method_names, alpha,
-    with_accept = FALSE
+                                method_names, alpha,
+                                with_accept = FALSE
   )
   stats_power2 <- NULL
   if (has_power2) {
@@ -743,23 +744,23 @@ create_grouped_type1_power_plot <- function(
 
   # 组合成长表
   type1_df <- transform(stats_type1,
-    Metric = factor("Type I error rate", levels = lvl_vec),
-    Value = as.numeric(RejectRate),
-    Lower = as.numeric(CI_Low),
-    Upper = as.numeric(CI_High)
+                        Metric = factor("Type I error rate", levels = lvl_vec),
+                        Value = as.numeric(RejectRate),
+                        Lower = as.numeric(CI_Low),
+                        Upper = as.numeric(CI_High)
   )
   power1_df <- transform(stats_power1,
-    Metric = factor(p1_label, levels = lvl_vec),
-    Value = as.numeric(RejectRate),
-    Lower = as.numeric(CI_Low),
-    Upper = as.numeric(CI_High)
+                         Metric = factor(p1_label, levels = lvl_vec),
+                         Value = as.numeric(RejectRate),
+                         Lower = as.numeric(CI_Low),
+                         Upper = as.numeric(CI_High)
   )
   if (has_power2) {
     power2_df <- transform(stats_power2,
-      Metric = factor(p2_label, levels = lvl_vec),
-      Value = as.numeric(RejectRate),
-      Lower = as.numeric(CI_Low),
-      Upper = as.numeric(CI_High)
+                           Metric = factor(p2_label, levels = lvl_vec),
+                           Value = as.numeric(RejectRate),
+                           Lower = as.numeric(CI_Low),
+                           Upper = as.numeric(CI_High)
     )
     plot_df <- rbind(type1_df, power1_df, power2_df)
   } else {
@@ -828,77 +829,77 @@ create_grouped_type1_power_plot <- function(
       colour = "black", # 每个条都有黑色边框
       linewidth = 0.25
     ) +
-    {
-      if (draw_ci) {
-        ggplot2::geom_errorbar(
-          ggplot2::aes(ymin = Lower, ymax = Upper),
-          position = dodge, width = ci_width, linewidth = ci_linewidth
-        )
-      }
-    } +
-    {
-      if (show_accept_region) {
-        ggplot2::geom_errorbar(
-          data = subset(
-            plot_df,
-            !is.na(Metric) &
-              Metric == "Type I error rate" &
-              is.finite(Accept_Low) &
-              is.finite(Accept_High)
-          ),
-          ggplot2::aes(ymin = Accept_Low, ymax = Accept_High),
-          position = dodge, width = ci_width, linewidth = accept_linewidth,
-          linetype = "longdash", color = "black"
-        )
-      }
-    } +
-    {
-      if (isTRUE(show_labels)) {
-        ggplot2::geom_text(
-          ggplot2::aes(label = label_str),
-          position = dodge, vjust = -0.35, size = text_size
-        )
-      }
-    } +
-    {
-      # 图例顺序：蓝排在前，粉排在后
-      metric_lvls <- levels(plot_df$Metric)
-      fill_levels_blue <- paste0(metric_lvls, "__A")
-      fill_levels_pink <- paste0(metric_lvls, "__Other")
-      fill_levels <- c(fill_levels_blue, fill_levels_pink)
-      labels_all <- c(metric_lvls, metric_lvls)
-
-      plot_df$FillKey <- factor(plot_df$FillKey, levels = fill_levels)
-
-      ggplot2::scale_fill_manual(
-        values = fill_vals,
-        limits = fill_levels,
-        breaks = fill_levels,
-        labels = labels_all,
-        guide = ggplot2::guide_legend(title = NULL, nrow = 2, byrow = TRUE)
+  {
+    if (draw_ci) {
+      ggplot2::geom_errorbar(
+        ggplot2::aes(ymin = Lower, ymax = Upper),
+        position = dodge, width = ci_width, linewidth = ci_linewidth
       )
-    } +
+    }
+  } +
+  {
+    if (show_accept_region) {
+      ggplot2::geom_errorbar(
+        data = subset(
+          plot_df,
+          !is.na(Metric) &
+            Metric == "Type I error rate" &
+            is.finite(Accept_Low) &
+            is.finite(Accept_High)
+        ),
+        ggplot2::aes(ymin = Accept_Low, ymax = Accept_High),
+        position = dodge, width = ci_width, linewidth = accept_linewidth,
+        linetype = "longdash", color = "black"
+      )
+    }
+  } +
+  {
+    if (isTRUE(show_labels)) {
+      ggplot2::geom_text(
+        ggplot2::aes(label = label_str),
+        position = dodge, vjust = -0.35, size = text_size
+      )
+    }
+  } +
+  {
+    # 图例顺序：蓝排在前，粉排在后
+    metric_lvls <- levels(plot_df$Metric)
+    fill_levels_blue <- paste0(metric_lvls, "__A")
+    fill_levels_pink <- paste0(metric_lvls, "__Other")
+    fill_levels <- c(fill_levels_blue, fill_levels_pink)
+    labels_all <- c(metric_lvls, metric_lvls)
+
+    plot_df$FillKey <- factor(plot_df$FillKey, levels = fill_levels)
+
+    ggplot2::scale_fill_manual(
+      values = fill_vals,
+      limits = fill_levels,
+      breaks = fill_levels,
+      labels = labels_all,
+      guide = ggplot2::guide_legend(title = NULL, nrow = 2, byrow = TRUE)
+    )
+  } +
     ggplot2::scale_y_continuous(
       limits = y_limits,
       expand = ggplot2::expansion(mult = c(0, 0.05))
     ) +
-    {
-      # ★ 这里画一条 alpha=0.05 的参考线（若 alpha=0.05）
-      if (!is.null(reference_line_type1) && is.finite(reference_line_type1)) {
-        ggplot2::geom_hline(
-          yintercept = reference_line_type1,
-          linetype = "dashed", color = "black", linewidth = 0.6
-        )
-      }
-    } +
-    {
-      if (!is.null(reference_line_power) && is.finite(reference_line_power)) {
-        ggplot2::geom_hline(
-          yintercept = reference_line_power,
-          linetype = "dotted", color = "black", linewidth = 0.6
-        )
-      }
-    } +
+  {
+    # ★ 这里画一条 alpha=0.05 的参考线（若 alpha=0.05）
+    if (!is.null(reference_line_type1) && is.finite(reference_line_type1)) {
+      ggplot2::geom_hline(
+        yintercept = reference_line_type1,
+        linetype = "dashed", color = "black", linewidth = 0.6
+      )
+    }
+  } +
+  {
+    if (!is.null(reference_line_power) && is.finite(reference_line_power)) {
+      ggplot2::geom_hline(
+        yintercept = reference_line_power,
+        linetype = "dotted", color = "black", linewidth = 0.6
+      )
+    }
+  } +
     ggplot2::labs(title = title, subtitle = subtitle, x = NULL, y = NULL) +
     ggplot2::scale_x_discrete(drop = FALSE) +
     ggplot2::coord_cartesian(clip = "off") +
@@ -949,6 +950,7 @@ create_grouped_type1_power_plot <- function(
   }
   out
 }
+
 if (FALSE) {
   set_triplet_preload(
     sim_function_name = "triplet_family_simulation_once_robust",
@@ -2257,7 +2259,7 @@ if (FALSE) {
   scenario_grid$title <- NA_character_
 
   for (i in seq_len(nrow(scenario_grid))) {
-    r <- scenario_grid[i, ]
+    r <- scenario_grid[i,]
     g <- make_gamma(r$n_snps, r$has_ige)
     scenario_grid$gamma_fs[i] <- g[["fs"]]
     scenario_grid$gamma_ms[i] <- g[["ms"]]
@@ -2323,7 +2325,7 @@ if (FALSE) {
     plots <- vector("list", nrow(scenario_grid))
 
     for (i in seq_len(nrow(scenario_grid))) {
-      r <- scenario_grid[i, ]
+      r <- scenario_grid[i,]
       if (verbose) {
         message(sprintf(
           "[%02d/%02d] n_snps=%d | n=%d | pi_valid=%.1f | rho=%.1f | IGE=%s",
@@ -2385,11 +2387,11 @@ if (FALSE) {
 
       # 文件名：偏好中文名；若系统不友好，可改为英文
       suggested <- switch(id,
-        nSnps10_withIGE = "../两个都有多效性/SNPs为10且都有间接遗传效应的条形图.pdf",
-        nSnps10_noIGE = "../两个都有多效性/SNPs为10且都没有间接遗传效应的条形图.pdf",
-        nSnps20_withIGE = "../两个都有多效性/SNPs为20且都有间接遗传效应的条形图.pdf",
-        nSnps20_noIGE = "../两个都有多效性/SNPs为20且都没有间接遗传效应的条形图.pdf",
-        file_cn_default
+                          nSnps10_withIGE = "../两个都有多效性/SNPs为10且都有间接遗传效应的条形图.pdf",
+                          nSnps10_noIGE = "../两个都有多效性/SNPs为10且都没有间接遗传效应的条形图.pdf",
+                          nSnps20_withIGE = "../两个都有多效性/SNPs为20且都有间接遗传效应的条形图.pdf",
+                          nSnps20_noIGE = "../两个都有多效性/SNPs为20且都没有间接遗传效应的条形图.pdf",
+                          file_cn_default
       )
 
       outfile_base <- file.path(output_root, suggested)
